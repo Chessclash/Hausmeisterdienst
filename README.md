@@ -1,23 +1,15 @@
-# Auftrag / Objekt
-
-Eine eigenständige Web-App für Hausmeister mit Wochenplanung (Drag-and-drop), Tageskalender ohne Uhrzeit, Objektverwaltung mit mehreren Kategorien, Deutschlandkarte, Aufträgen, Material und Zählerständen, Schadensfotos und E-Mail-Entwürfen.
+# Auftrag / Objekt – Mobile Version
 
 ## GitHub Pages
+1. ZIP entpacken und alle enthaltenen Dateien direkt in das Hauptverzeichnis des bestehenden GitHub-Repositories hochladen. Gleichnamige Dateien ersetzen.
+2. Unter Settings → Pages die Veröffentlichung aus dem Hauptbranch (Ordner /root) wählen.
+3. Die HTTPS-Adresse der veröffentlichten Seite öffnen.
 
-1. ZIP-Datei vollständig entpacken.
-2. In GitHub ein eigenes Repository öffnen oder anlegen.
-3. Über „Add file“ und „Upload files“ die entpackten Dateien direkt in das Hauptverzeichnis des Repositorys hochladen (nicht die ZIP-Datei und nicht den übergeordneten Ordner).
-4. Änderungen mit „Commit changes“ speichern.
-5. In „Settings“ unter „Pages“ bei „Build and deployment“ die Veröffentlichung aus einem Branch wählen („Deploy from a branch“).
-6. Den Hauptbranch (meist `main`) und den Ordner `/ (root)` auswählen und speichern.
-7. Wenn GitHub die Seite veröffentlicht hat, den unter „Pages“ angegebenen Link öffnen.
+## Als App installieren
+- iPhone/iPad: in Safari öffnen, Teilen → Zum Home-Bildschirm.
+- Android: Chrome-Menü → App installieren bzw. Zum Startbildschirm hinzufügen, wenn angeboten.
+- Die App enthält außerdem unter Mehr → App installieren eine Anleitung.
 
-Die App benötigt keinen Server, keinen Build und keine API-Schlüssel. Eine Internetverbindung ist für die Straßenkarte erforderlich; eine vereinfachte Karte steht alternativ zur Verfügung.
+Die mobile Wochenplanung enthält eine Tagesleiste, große Touch-Schaltflächen und eine Datumsauswahl zum schnellen Verschieben. Alle bisherigen Funktionen bleiben enthalten. Auf GitHub-Pages-Adressen (*.github.io) wird nach dem ersten erfolgreichen Online-Aufruf ein Offline-App-Shell-Cache eingerichtet. Straßenkarten, externe Navigation und E-Mail-Versand benötigen weiterhin passende Verbindungen bzw. Programme. Die Offline-Funktion ist nicht für private ChatGPT-Sites aktiviert.
 
-## Daten und E-Mails
-
-Die Daten werden lokal im Browser gespeichert. Sie werden nicht in GitHub hochgeladen oder geräteübergreifend synchronisiert. Um vorhandene Daten von der bisherigen App zu übernehmen, dort in Einstellungen eine JSON-Sicherung exportieren und sie in der neuen GitHub-Version importieren. Lege regelmäßig eine Sicherung an.
-
-E-Mail-Entwürfe können in der App erstellt und im lokalen E-Mail-Programm geöffnet werden. Der Versand und das Anhängen von Schadensfotos erfolgen im E-Mail-Programm. Die App speichert keine E-Mail-Zugangsdaten.
-
-Beachte: Die auf GitHub Pages veröffentlichte App kann je nach Repository und Tarif öffentlich erreichbar sein. Keine echten Kundendaten in den Quellcode, in GitHub-Dateien oder in Commits schreiben.
+Daten liegen lokal im jeweiligen Browser. Einladungen bereiten E-Mails vor; es gibt keine echten Teamkonten oder Synchronisierung. Vor einem Hostwechsel oder dem Löschen von Browserdaten: in Einstellungen eine JSON-Sicherung herunterladen. Keine vertraulichen Daten ins GitHub-Repository hochladen.
