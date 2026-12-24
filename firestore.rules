@@ -1,0 +1,70 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function verified() {
+      return request.auth != null && request.auth.token.email is string &&
+        request.auth.token.email_verified == true;
+    }
+    function email() { return request.auth.token.email.lower(); }
+    function ownMember() {
+      let mail = email();
+      return /databases/$(database)/documents/members/$(mail);
+    }
+    function member() {
+      return verified() && exists(ownMember()) &&
+        get(ownMember()).data.role in ['admin', 'member'];
+    }
+    function admin() { return member() && get(ownMember()).data.role == 'admin'; }
+    function operational(kind) { return kind in ['jobs', 'objects', 'materials', 'meters']; }
+    function knownKind(kind) { return operational(kind) || kind in ['company', 'employees']; }
+    function photoList(p) {
+      return p is list && p.size() <= 4 &&
+        (p.size() < 1 || photo(p[0])) && (p.size() < 2 || photo(p[1])) &&
+        (p.size() < 3 || photo(p[2])) && (p.size() < 4 || photo(p[3]));
+    }
+    function photo(p) { return p is string && p.size() <= 170000; }
+    function validPayload(d) {
+      let p = d.payload;
+      return p is map && p.size() <= 30 &&
+        ((d.kind == 'company' && p.name is string && p.logo is string && p.logo.size() <= 170000) ||
+         (d.kind != 'company' && p.id == d.id &&
+          ((d.kind == 'jobs' && p.title is string && p.date is string && p.status in ['Offen','In Arbeit','Erledigt'] && photoList(p.photos)) ||
+           (d.kind == 'meters' && p.name is string && p.date is string && (p.value is int || p.value is float) && photoList(p.photos)) ||
+           (d.kind in ['objects','materials','employees'] && p.name is string))));
+    }
+    function validRecord(recordId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['kind','id','revision','payload','updatedBy','updatedEmail','updatedAt']) &&
+        d.keys().hasAll(['kind','id','revision','payload','updatedBy','updatedEmail','updatedAt']) &&
+        d.kind is string && knownKind(d.kind) && d.id is string &&
+        d.id.matches('[A-Za-z0-9_-]{1,100}') &&
+        recordId == d.kind + '_' + d.id &&
+        (d.kind != 'company' || d.id == 'profile') &&
+        d.revision is int && d.revision > 0 && validPayload(d) &&
+        d.updatedBy == request.auth.uid && d.updatedEmail == email() && d.updatedAt == request.time;
+    }
+    match /members/{mail} {
+      // Only a verified owner of the matching email or an admin can read this access entry.
+      allow get: if verified() && (mail == email() || admin());
+      allow list: if admin();
+      // The first admin is created in the Firebase console. App admins may only grant member rights.
+      allow create: if admin() && mail == mail.lower() && mail.matches('[^/@]+@[^/@]+') &&
+        request.resource.data.keys().hasOnly(['role']) && request.resource.data.role == 'member';
+      allow update: if false;
+      allow delete: if admin() && resource.data.role == 'member';
+    }
+    match /records/{recordId} {
+      allow read: if member();
+      allow create: if member() && validRecord(recordId) &&
+        request.resource.data.revision == 1 &&
+        (admin() || operational(request.resource.data.kind));
+      allow update: if member() && validRecord(recordId) &&
+        request.resource.data.kind == resource.data.kind &&
+        request.resource.data.id == resource.data.id &&
+        request.resource.data.revision == resource.data.revision + 1 &&
+        (admin() || operational(resource.data.kind));
+      allow delete: if admin();
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}
