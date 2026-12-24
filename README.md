@@ -1,15 +1,11 @@
-# Auftrag / Objekt – Mobile Version
+# Auftrag / Objekt – Mobile Version mit Zählerprotokoll
 
-## GitHub Pages
-1. ZIP entpacken und alle enthaltenen Dateien direkt in das Hauptverzeichnis des bestehenden GitHub-Repositories hochladen. Gleichnamige Dateien ersetzen.
-2. Unter Settings → Pages die Veröffentlichung aus dem Hauptbranch (Ordner /root) wählen.
-3. Die HTTPS-Adresse der veröffentlichten Seite öffnen.
+ZIP entpacken und alle Dateien direkt in das Hauptverzeichnis des bestehenden GitHub-Pages-Repositorys hochladen; gleichnamige Dateien ersetzen. GitHub Pages aus dem Hauptbranch (/root) veröffentlichen. Auf dem Smartphone in Safari oder Chrome öffnen und zum Startbildschirm hinzufügen.
 
-## Als App installieren
-- iPhone/iPad: in Safari öffnen, Teilen → Zum Home-Bildschirm.
-- Android: Chrome-Menü → App installieren bzw. Zum Startbildschirm hinzufügen, wenn angeboten.
-- Die App enthält außerdem unter Mehr → App installieren eine Anleitung.
+## Neu
+- Objekte in der Hauptnavigation, Neu-Menü für Aufträge und Objekte.
+- Unternehmenslogo unter Unternehmen hochladen und Firmendaten speichern.
+- Mehr → Zählerstände: Kamera/Galerie, bis zu vier verkleinerte Fotos pro Ablesung.
+- PDF-Export: Objekt und optionalen Zeitraum wählen. Die Ablesungen inklusive Fotos werden nach Objekt getrennt in einem A4-PDF ausgegeben.
 
-Die mobile Wochenplanung enthält eine Tagesleiste, große Touch-Schaltflächen und eine Datumsauswahl zum schnellen Verschieben. Alle bisherigen Funktionen bleiben enthalten. Auf GitHub-Pages-Adressen (*.github.io) wird nach dem ersten erfolgreichen Online-Aufruf ein Offline-App-Shell-Cache eingerichtet. Straßenkarten, externe Navigation und E-Mail-Versand benötigen weiterhin passende Verbindungen bzw. Programme. Die Offline-Funktion ist nicht für private ChatGPT-Sites aktiviert.
-
-Daten liegen lokal im jeweiligen Browser. Einladungen bereiten E-Mails vor; es gibt keine echten Teamkonten oder Synchronisierung. Vor einem Hostwechsel oder dem Löschen von Browserdaten: in Einstellungen eine JSON-Sicherung herunterladen. Keine vertraulichen Daten ins GitHub-Repository hochladen.
+Die Daten bleiben lokal im Browser. Regelmäßig eine JSON-Sicherung unter Einstellungen erstellen; Fotos brauchen Speicherplatz. Die Mitarbeiterliste und E-Mail-Einladungen erzeugen keine gemeinsamen Teamkonten. Die Offline-App-Shell wird auf GitHub-Pages-Adressen eingerichtet; externe Dienste benötigen gegebenenfalls Netzverbindung. Keine persönlichen Daten ins Repository hochladen.
