@@ -44,7 +44,7 @@ function createMeterOverviewPdf({company={},groups=[],months=[],period='',create
  function finish(){if(!ops.length)return;line(M,footer,R,footer);text('Zählerprotokoll · erstellt '+created,M,footer+4,8,false,'0.37 0.43 0.46');text('Seite '+pageNo,R-42,footer+4,8);const c=add(stream('<<',ascii(ops.join('\n'))));pageRefs.push(add('<< /Type /Page /Parent '+rootPages+' 0 R /MediaBox [0 0 '+W+' '+H+'] /Resources << /Font << /F '+font+' 0 R /B '+bold+' 0 R >> /XObject << '+Object.entries(imgs).map(([k,v])=>'/'+k+' '+v+' 0 R').join(' ')+' >> >> /Contents '+c+' 0 R >>'));ops=[];imgs={};}
  function start(g,title){finish();pageNo++;rect(0,0,W,7,'0.95 0.72 0.3');if(logo)pic(logo,R-70,16,70,53);text(company.name||'Auftrag / Objekt',M,20,10,true);text(title,M,35,19,true);text(g.name+' · '+period,M,61,12,true);if(g.address)text(g.address,M,78,9);y=96;}
  // Meter numbers and register remain distinct; empty readings are shown as dashes.
- const fixed=[105,54,94,88,31,27],available=R-M-fixed.reduce((a,b)=>a+b,0),monthWidth=available/Math.max(1,months.length);
+ const fixed=[105,54,94,88,31,30],available=R-M-fixed.reduce((a,b)=>a+b,0),monthWidth=available/Math.max(1,months.length);
  const widths=[...fixed,...months.map(()=>monthWidth)],header=['Zählerbesitzer','Standort','Zählernummer','Alte Zählernr.','Reg.','Einh.',...months];
  function makeLines(s,w,size){return wrap(String(s??''),Math.max(2,Math.floor((w-7)/(size*.54))));}
  function tableRow(cells,headerRow,index){
