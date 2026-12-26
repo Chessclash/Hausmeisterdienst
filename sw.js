@@ -1,7 +1,7 @@
 /* Offline shell for public GitHub Pages installation; no external traffic or user data cached. */
 const PREFIX='auftrag-objekt-mobile-'+new URL(self.registration.scope).pathname+':';
-const CACHE=PREFIX+'v8-meter';
-const FILES=['./index.html','./style.css','./app.js','./firebase-config.js','./cloud.js','./qr.js','./meter-pdf.js','./manifest.webmanifest','./icon.svg','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
+const CACHE=PREFIX+'v8-meter-cache';
+const FILES=['./index.html','./style.css?v=meter8','./app.js?v=meter8','./firebase-config.js','./cloud.js','./qr.js','./meter-pdf.js?v=meter8','./manifest.webmanifest','./icon.svg','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
 const urls=FILES.map(f=>new URL(f,self.registration.scope).href);
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(urls))));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(PREFIX)&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
