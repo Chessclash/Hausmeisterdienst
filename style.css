@@ -136,3 +136,19 @@ body.cloud-worker [data-action^="delete-"],body.cloud-worker [data-action="new-e
 
 /* Recurring object visits */
 .turnus-fieldset{border:1px solid var(--line);border-radius:11px;padding:12px;margin:0 0 15px;min-width:0}.turnus-fieldset legend{font-weight:750;padding:0 5px}.turnus-rule{padding:10px 0;border-bottom:1px solid var(--line)}.turnus-rule[hidden]{display:none}.turnus-rule:last-of-type{border-bottom:0}.turnus-inputs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}.turnus-inputs label{margin:0;min-width:0}.turnus-inputs .field{margin:4px 0 0;min-width:0;width:100%}.turnus-summary{display:grid;gap:5px;margin:9px 0 14px;padding:9px 11px;background:var(--bg);border-radius:8px}.turnus-summary>div{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px}.turnus-summary span{color:var(--muted);text-align:right}.turnus-counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:12px 0}.turnus-counts>div{display:grid;gap:3px;padding:11px;border:1px solid var(--line);border-radius:9px;background:var(--bg);min-width:0}.turnus-counts strong{font-size:23px;line-height:1}.turnus-counts span{font-size:13px;color:var(--muted)}.turnus-counts .count-warning{border-color:var(--red)}.turnus-counts .count-warning strong{color:var(--red)}.due-pool{display:flex;flex-wrap:wrap;max-height:300px;overflow:auto;align-items:flex-start}.due-visit{min-width:190px;max-width:250px;flex:0 0 auto;border-left:4px solid var(--accent)}.due-overdue{border-left:4px solid var(--red)}.due-visit .sub{margin-top:6px}.manual-pool{margin:10px 0;border:1px solid var(--line);border-radius:8px;padding:8px 10px}.manual-pool summary{font-size:14px;font-weight:650;cursor:pointer}.manual-pool .week-pool{padding-top:12px}.week-done .week-tile-title{text-decoration:line-through;color:var(--muted)}.week-done .drag-handle{opacity:.35}.week-tile-bottom .sub{font-size:12px;overflow-wrap:anywhere;max-width:100%}.week-tile-bottom .btn.primary{min-height:32px}.week-tile-bottom .btn{width:100%}.week-tile-bottom{align-items:start}.week-tile .badge{white-space:normal}@media(max-width:760px){.turnus-counts{grid-template-columns:repeat(2,minmax(0,1fr))}.turnus-inputs{grid-template-columns:1fr}.due-pool{flex-wrap:nowrap;max-height:none;overflow-x:auto}.due-visit{min-width:180px}.week-tile-bottom .btn{min-height:38px}}
+
+/* Bundled site visits: one compact card, with individual service details on demand. */
+.visit-services{font-size:13px;font-weight:600;color:var(--muted);line-height:1.35;overflow-wrap:anywhere;margin-top:5px}
+.due-visit .visit-services{margin-top:7px}
+.visit-bundle.week-done{border-left-color:var(--green)}
+.visit-bundle.week-done .visit-services{color:var(--green)}
+.visit-form-hint{margin:14px 0 8px}
+.visit-detail-list{display:grid;gap:8px;margin-top:10px}
+.visit-detail-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px;border:1px solid var(--line);border-radius:9px;min-width:0;background:var(--bg)}
+.visit-detail-row>div:first-child,.visit-check>span{min-width:0;overflow-wrap:anywhere}
+.visit-detail-row small{display:block;color:var(--muted);font-size:12px;line-height:1.4;margin-top:3px}
+.visit-detail-row .visit-check{display:flex;align-items:center;gap:9px;min-width:0;flex:1;margin:0;color:var(--ink);cursor:pointer}
+.visit-check input{width:20px;height:20px;accent-color:var(--green);flex:none}
+.visit-check input:checked+span strong{color:var(--green)}
+.visit-row-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:760px){.visit-detail-row{flex-wrap:wrap;align-items:flex-start}.visit-row-actions{width:100%;justify-content:flex-start}.visit-detail-row .btn{min-height:44px}.visit-detail-row .visit-check{min-height:44px}.visit-services{font-size:13px}}
