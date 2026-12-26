@@ -352,7 +352,7 @@ function acceptCompanyInvite(){
  if(!name)return;page='company';render();
  mf('Einladung von '+name,'<p>Du kannst den Firmennamen in deinem eigenen lokalen Arbeitsbereich übernehmen. Es werden keine Aufträge oder Zugriffsrechte übertragen.</p>',btn('Überspringen','dismiss-company-invite')+btn('Firmenname übernehmen','accept-company-invite','primary','data-company="'+e(name)+'"'));
 }
-function settings(){return heading('Einstellungen','Gestalte deinen Arbeitsbereich und sichere deine Daten.')+'<div class="grid columns"><div class="card"><h2>Arbeitsbereich</h2><div class="settings-row split"><div><strong>Auf dem Startbildschirm</strong><p class="sub">App ohne Browserleiste öffnen.</p></div>'+btn('Installieren','install-app','small')+'</div><div class="settings-row split"><div><strong>Dunkles Design</strong><p class="sub">Heller oder dunkler Modus</p></div>'+btn(state.prefs.dark?'Hell':'Dunkel','toggle-theme','small')+'</div><div class="settings-row"><form id="nameform"><label>Eigener Name / Firmenname</label><input class="field" name="name" value="'+e(state.prefs.name)+'" maxlength="80" placeholder="z. B. Hausservice Müller"><button class="btn dark" type="submit">Speichern</button></form></div><div class="settings-row split"><div><strong>Straßenkarte</strong><p class="sub">OpenStreetMap-Kartenbilder bei bestehender Internetverbindung laden.</p></div>'+btn(state.prefs.tiles?'Deaktivieren':'Aktivieren','toggle-tiles','small')+'</div></div><div class="card"><h2>Datensicherung</h2><div class="settings-row split"><div><strong>Sicherung herunterladen</strong><p class="sub">'+(window.Cloud?.configured?'Aktuellen Cloud-Datenstand als JSON-Datei sichern.':'Alle lokalen Daten als JSON-Datei.')+'</p></div>'+btn('Export','export-json','small')+'</div><div class="settings-row"><strong>Sicherung wiederherstellen</strong><p class="sub">'+(window.Cloud?.configured?'Nur in einen leeren Cloud-Arbeitsbereich importieren.':'Ersetzt die aktuellen Daten nach Bestätigung.')+'</p><div class="inline" style="margin-top:8px">'+btn('Import','import-json','small')+'</div></div><div class="settings-row"><strong>Beispieldaten ausprobieren</strong><p class="sub">Füge drei ausdrücklich als Demo markierte Aufträge hinzu.</p><div class="inline" style="margin-top:8px">'+btn('Demo hinzufügen','demo','small')+'</div></div><div class="notice">'+(window.Cloud?.configured?'Die Unternehmensdaten werden in Firebase synchronisiert. Die App benötigt eine Internetverbindung zum Speichern. Erstelle regelmäßig eine Sicherung.':'Die App speichert Daten nur lokal im Browser. Kein gemeinsamer Teamzugriff und keine automatische Cloud-Synchronisierung. Erstelle regelmäßig eine Sicherung.')+'</div></div></div>'}
+function settings(){return heading('Einstellungen','Gestalte deinen Arbeitsbereich und sichere deine Daten.')+'<div class="grid columns"><div class="card"><h2>Arbeitsbereich</h2><div class="settings-row split"><div><strong>Auf dem Startbildschirm</strong><p class="sub">App ohne Browserleiste öffnen.</p></div>'+btn('Installieren','install-app','small')+'</div><div class="settings-row split"><div><strong>Dunkles Design</strong><p class="sub">Heller oder dunkler Modus</p></div>'+btn(state.prefs.dark?'Hell':'Dunkel','toggle-theme','small')+'</div><div class="settings-row"><form id="nameform"><label>Eigener Name / Firmenname</label><input class="field" name="name" value="'+e(state.prefs.name)+'" maxlength="80" placeholder="z. B. Hausservice Müller"><button class="btn dark" type="submit">Speichern</button></form></div><div class="settings-row split"><div><strong>Straßenkarte</strong><p class="sub">OpenStreetMap-Kartenbilder bei bestehender Internetverbindung laden.</p></div>'+btn(state.prefs.tiles?'Deaktivieren':'Aktivieren','toggle-tiles','small')+'</div></div><div class="card"><h2>Datensicherung</h2><div class="settings-row split"><div><strong>Sicherung herunterladen</strong><p class="sub">'+(window.Cloud?.configured?'Aktuellen Cloud-Datenstand als JSON-Datei sichern.':'Alle lokalen Daten als JSON-Datei.')+'</p></div>'+btn('Export','export-json','small')+'</div><div class="settings-row"><strong>Sicherung wiederherstellen</strong><p class="sub">'+(window.Cloud?.configured?'Nur in einen leeren Cloud-Arbeitsbereich importieren.':'Ersetzt die aktuellen Daten nach Bestätigung.')+'</p><div class="inline" style="margin-top:8px">'+btn('Import','import-json','small')+'</div></div><div class="settings-row"><strong>Rechnungsdaten ergänzen</strong><p class="sub">Private Importdatei mit Objekten und historischen Aufträgen hinzufügen. Bestehende Daten bleiben erhalten.</p><div class="inline" style="margin-top:8px">'+btn('Rechnungsimport','import-invoices','small')+'</div></div><div class="settings-row"><strong>Beispieldaten ausprobieren</strong><p class="sub">Füge drei ausdrücklich als Demo markierte Aufträge hinzu.</p><div class="inline" style="margin-top:8px">'+btn('Demo hinzufügen','demo','small')+'</div></div><div class="notice">'+(window.Cloud?.configured?'Die Unternehmensdaten werden in Firebase synchronisiert. Die App benötigt eine Internetverbindung zum Speichern. Erstelle regelmäßig eine Sicherung.':'Die App speichert Daten nur lokal im Browser. Kein gemeinsamer Teamzugriff und keine automatische Cloud-Synchronisierung. Erstelle regelmäßig eine Sicherung.')+'</div></div></div>'}
 function mapJobs(){return state.jobs.filter(t=>{
  const o=getObj(t.objectId),city=t.city||o?.city||'';
  return (mapFilter.type!=='object')&&(mapFilter.date==='all'||(mapFilter.date==='today'?t.date===today():mapFilter.date==='week'?t.date>=startOfWeek(today())&&t.date<=plusDay(startOfWeek(today()),6):t.date===selection))&&(mapFilter.city==='all'||city===mapFilter.city)&&(mapFilter.status==='all'||(mapFilter.status==='Überfällig'?late(t):t.status===mapFilter.status))&&(mapFilter.cat==='all'||jobCats(t).includes(mapFilter.cat))&&(mapFilter.object==='all'||(mapFilter.object==='none'?!o:t.objectId===mapFilter.object));
@@ -506,7 +506,7 @@ document.addEventListener('click',ev=>{
  let n=ev.target.closest('[data-nav]');if(n){navTo(n.dataset.nav);return}
  if(ev.target.closest('a'))return;let b=ev.target.closest('[data-action]');if(!b)return;let a=b.dataset.action,id=b.dataset.id;
  if(a.startsWith('nav-')){navTo(a.slice(4));return}
- if(window.Cloud?.configured&&!Cloud.canAdmin()&&(/^(delete-|new-employee$|edit-employee$|invite-employee$|import-json$|demo$|accept-company-invite$)/.test(a))){notify('Nur die Geschäftsleitung darf diese Aktion ausführen.');return;}
+ if(window.Cloud?.configured&&!Cloud.canAdmin()&&(/^(delete-|new-employee$|edit-employee$|invite-employee$|import-json$|import-invoices$|demo$|accept-company-invite$)/.test(a))){notify('Nur die Geschäftsleitung darf diese Aktion ausführen.');return;}
  switch(a){
  case 'mobile-menu':mobileMenu();break;
  case 'create-menu':mf('Neu erstellen','<div class="mobile-menu-grid"><button type="button" class="menu-tile" data-action="new-job"><span class="menu-icon">☷</span><strong>Auftrag</strong><span class="sub">Einsatz oder Aufgabe planen</span></button><button type="button" class="menu-tile" data-action="new-object"><span class="menu-icon">▥</span><strong>Objekt</strong><span class="sub">Gebäude oder Standort anlegen</span></button></div>');break;
@@ -527,7 +527,7 @@ document.addEventListener('click',ev=>{
  case 'close-modal':modal.close();break;
  case 'view-photo':{let t=getJob(id),p=t?.photos[+b.dataset.index];if(p)mf('Auftragsfoto','<img style="max-width:100%;max-height:70vh;display:block;margin:auto" src="'+p+'" alt="Auftragsfoto">',btn('Zurück','detail-job','','data-id="'+e(id)+'"'));break}
  case 'toggle-theme':state.prefs.dark=!state.prefs.dark;commit('Design geändert.');break;case 'toggle-tiles':state.prefs.tiles=!state.prefs.tiles;commit(state.prefs.tiles?'Straßenkarte aktiviert.':'Schematische Karte aktiviert.');break;
- case 'export-json':download('Auftrag-Objekt-Sicherung-'+today()+'.json',JSON.stringify(state,null,2),'application/json');notify('Sicherung heruntergeladen.');break;case 'export-csv':exportCsv();break;case 'import-json':$('#importfile').click();break;case 'demo':addDemo();break;
+ case 'export-json':download('Auftrag-Objekt-Sicherung-'+today()+'.json',JSON.stringify(state,null,2),'application/json');notify('Sicherung heruntergeladen.');break;case 'export-csv':exportCsv();break;case 'import-json':$('#importfile').click();break;case 'import-invoices':openInvoiceImport();break;case 'demo':addDemo();break;
  case 'map-plus':case 'map-minus':mapCenter.z=Math.max(4,Math.min(16,mapCenter.z+(a==='map-plus'?1:-1)));redrawMap();break;case 'map-reset':mapCenter={lon:10.4,lat:51.1,z:5};chosenMapJob=null;redrawMap();break;
  case 'map-select':{const item=itemFor(b.dataset.key||'job:'+id),p=item&&coord(item.t);if(p){if(modal.open)modal.close();chosenMapJob=item.key;mapCenter.lon=p[0];mapCenter.lat=p[1];mapCenter.z=Math.max(explicitCoord(item.t)?14:10,mapCenter.z);redrawMap()}else notify('Für diesen Standort ist noch kein Pin gesetzt.');break}
  case 'map-group':groupDetails(b.dataset.ids);break;
@@ -576,6 +576,90 @@ document.addEventListener('change',ev=>{
 });
 document.addEventListener('input',ev=>{if(ev.target.closest('#mailcenter')&&['recipient','subject','body'].includes(ev.target.name))syncEmailForm();if(ev.target.id==='jobsearch'){let pos=ev.target.selectionStart;filters.q=ev.target.value;render();let i=$('#jobsearch');i.focus();i.setSelectionRange(pos,pos)}});
 document.addEventListener('submit',ev=>{if(ev.target.id==='companyform'){ev.preventDefault();const form=ev.target,d=Object.fromEntries(new FormData(form));for(const k of companyFields)d[k]=String(d[k]||'').trim().slice(0,200);if(!d.name)return;if(d.website&&!/^https?:\/\//i.test(d.website))d.website='https://'+d.website;if(d.website){try{const u=new URL(d.website);if(!['http:','https:'].includes(u.protocol)||!u.hostname.includes('.'))throw Error();d.website=u.href.slice(0,200)}catch{notify('Bitte eine gültige Webseite eingeben.');return}}d.logo=companyLogoDraft;const old=state.company;state.company=d;if(!persist()){state.company=old;return}render();notify('Firmendaten und Visitenkarte gespeichert.');}else if(ev.target.id==='mailcenter'){ev.preventDefault();syncEmailForm();sendDraft(emailDraft.recipient,emailDraft.subject,emailDraft.body);}else if(ev.target.id==='nameform'){ev.preventDefault();state.prefs.name=ev.target.elements.name.value.trim().slice(0,80);commit('Name gespeichert.')}});
+// Import only operational records from a private file; customer master data stays in the file.
+// Stable source IDs and exact address checks avoid double-import and destructive restores.
+function planInvoiceMerge(packet, current, onDate=today()){
+ const bad=msg=>{throw Error(msg)};
+ if(!packet||packet.format!=='hausmeister-invoice-merge-v1'||!Array.isArray(packet.objects)||!Array.isArray(packet.jobs))bad('Keine gültige Rechnungsimport-Datei.');
+ if(packet.objects.length+packet.jobs.length>90)bad('Maximal 90 Objekte/Aufträge je Datei. Bitte in kleinere Pakete teilen.');
+ const sourceObjects=packet.objects,sourceJobs=packet.jobs;
+ const seen=new Set(),ids=new Set(),cnum=v=>typeof v==='string'&&/^\d{1,20}$/.test(v);
+ const field=(v,max=10000)=>typeof v==='string'&&v.length<=max;
+ for(const o of sourceObjects){
+  if(!o||!/^invobj-[A-Za-z0-9_-]{1,90}$/.test(o.id)||seen.has(o.id)||!field(o.name,160)||!o.name.trim()||!field(o.address,240)||!o.address.trim()||!field(o.city,100)||!field(o.postal,20)||!cnum(o.customerNumber)||!field(o.customerName,300)||!field(o.note)||!Array.isArray(o.categories)||!o.categories.length||!o.categories.every(c=>cats.includes(c))||!Array.isArray(o.turnus)||cleanTurnus(o.turnus,o.categories).length!==o.turnus.length)bad('Ungültiger oder doppelter Objektdatensatz.');
+  seen.add(o.id);ids.add(o.id);
+ }
+ for(const j of sourceJobs){
+  if(!j||!/^inv-\d{1,30}$/.test(j.id)||seen.has(j.id)||!field(j.title,200)||!j.title.trim()||!validDate(j.date)||j.date>onDate||j.status!=='Erledigt'||j.repeat!=='Nie'||!cnum(j.customerNumber)||!field(j.customerName,300)||!field(j.note)||!Array.isArray(j.categories)||!j.categories.length||!j.categories.every(c=>cats.includes(c))||!(j.objectId===''||ids.has(j.objectId)))bad('Ungültiger oder doppelter historischer Auftrag.');
+  if(j.objectId&&sourceObjects.find(o=>o.id===j.objectId).customerNumber!==j.customerNumber)bad('Auftrag und Objekt haben unterschiedliche Kundennummern.');
+  seen.add(j.id);
+ }
+ const clean=sanitize({...blank(),objects:sourceObjects,jobs:sourceJobs});
+ if(clean.objects.length!==sourceObjects.length||clean.jobs.length!==sourceJobs.length)bad('Importdatei enthält unvollständige Datensätze.');
+ const normalizeStreet=s=>norm(s).replace(/straße|strasse|str\./g,'str').replace(/[\s.,–-]/g,'');
+ const keyAddress=o=>normalizeStreet(o.address)+'|'+norm(o.postal)+'|'+norm(o.city);
+ const sourceById=new Map(sourceObjects.map(o=>[o.id,o]));
+ const existingById=new Map(current.objects.map(o=>[o.id,o]));
+ const mapped=new Map(), descriptions=[], warnings=[], newObjects=[], newJobs=[];
+ const seenNewAddr=new Set();
+ const nextMonday=plusDay(startOfWeek(onDate),7);
+ for(const o of clean.objects){
+  const raw=sourceById.get(o.id),marker='Kundennr. '+raw.customerNumber+' – '+raw.customerName;
+  // Do not match street alone on incomplete addresses; flag possible duplicates.
+  const possible=current.objects.filter(r=>normalizeStreet(r.address)===normalizeStreet(o.address)&&(!r.postal||!o.postal||norm(r.postal)===norm(o.postal))&&(!r.city||!o.city||norm(r.city)===norm(o.city)));
+  const exact=existingById.get(o.id);
+  if(exact){if(keyAddress(exact)!==keyAddress(o)&&!norm(exact.note).includes(norm(marker))){warnings.push(o.name+': vorhandene Import-ID abweichend; bitte manuell prüfen.');continue;}mapped.set(o.id,exact.id);descriptions.push({name:o.name,what:'Vorhanden – unverändert'});continue;}
+  if(possible.length){
+   // A clearly labelled matching customer may reuse their existing object.
+   const own=possible.filter(r=>keyAddress(r)===keyAddress(o)&&norm(r.note).includes(norm(marker)));
+   if(possible.length===1&&own.length===1){mapped.set(o.id,own[0].id);descriptions.push({name:o.name,what:'Vorhanden – unverändert'});continue;}
+   warnings.push(o.name+': mögliche Dublette. Objekt und zugehörige neue Aufträge nicht automatisch anlegen; bitte bestehendes Objekt prüfen.');continue;
+  }
+  if(seenNewAddr.has(keyAddress(o)))bad('Mehrdeutige Objektadresse in der Importdatei. Bitte prüfen.');
+  seenNewAddr.add(keyAddress(o));
+  // An old proposed planning date would wrongly create overdue visits. Start future planning instead.
+  o.turnus=(o.turnus||[]).map(r=>({...r,start:r.start<onDate?nextMonday:r.start}));
+  newObjects.push(o);mapped.set(o.id,o.id);
+  descriptions.push({name:o.name,what:'Neu'+(o.turnus.length?' – '+o.turnus.map(r=>r.category+' '+r.frequency+' ab '+short(r.start)).join(', '):'')});
+ }
+ let skippedJobs=0;
+ const known=new Set(current.jobs.map(j=>j.id));
+ for(const j of clean.jobs){
+  const docNo=j.id.slice(4),sourceMarker=new RegExp('(?:^|\\n)Rechnung '+docNo+'(?:\\s|$)');
+  if(known.has(j.id)||current.jobs.some(x=>sourceMarker.test(x.note||''))){skippedJobs++;continue;}
+  if(j.objectId&&!mapped.has(j.objectId)){warnings.push(j.title+' (Rechnung '+docNo+'): Objektzuordnung prüfen; Auftrag vorerst übersprungen.');skippedJobs++;continue;}
+  if(j.objectId)j.objectId=mapped.get(j.objectId);
+  j.photos=[];j.checklist=[];j.repeat='Nie';j.status='Erledigt';j.nextId='';
+  newJobs.push(j);
+ }
+ if(current.objects.length+newObjects.length>2000||current.jobs.length+newJobs.length>5000)bad('Die Datenmenge würde das App-Limit überschreiten.');
+ return {next:{...current,objects:[...current.objects,...newObjects],jobs:[...current.jobs,...newJobs]},newObjects,newJobs,descriptions,warnings,skippedJobs};
+}
+function openInvoiceImport(){
+ if(window.Cloud?.configured&&(!Cloud.canAdmin()||Cloud.isPending())){notify('Nur die Geschäftsleitung kann bei aktiver Cloud-Verbindung Rechnungsdaten importieren.');return;}
+ const file=document.createElement('input');file.type='file';file.accept='.json,application/json';file.style.display='none';document.body.appendChild(file);
+ file.onchange=async()=>{const f=file.files[0];file.remove();if(!f)return;
+  try{
+   if(f.size>3e6)throw Error('Datei ist zu groß.');
+   const packet=JSON.parse(await f.text());
+   const plan=planInvoiceMerge(packet,state);
+   const preview=(plan.descriptions.length?'<div class="stack">'+plan.descriptions.map(x=>'<div class="settings-row"><strong>'+e(x.name)+'</strong><p class="sub">'+e(x.what)+'</p></div>').join('')+'</div>':'');
+   const missing=plan.newJobs.filter(j=>!j.objectId).length;
+   mf('Rechnungsdaten ergänzen','<p>Neue Objekte: <strong>'+plan.newObjects.length+'</strong> · Neue historische Aufträge: <strong>'+plan.newJobs.length+'</strong> · Bereits vorhandene / übersprungene Aufträge: '+plan.skippedJobs+'</p><p class="notice">Bestehende Daten bleiben unverändert. Historische Aufträge sind als erledigt gespeichert. '+missing+' Auftrag/​Aufträge ohne bestätigten Einsatzort bleiben ohne Objekt. Kundenstammdaten in der Datei dienen als Referenz.</p>'+preview+(plan.warnings.length?'<div class="notice"><strong>Bitte prüfen</strong><ul>'+plan.warnings.map(x=>'<li>'+e(x)+'</li>').join('')+'</ul></div>':'')+'<div class="stack">'+plan.newJobs.map(j=>'<div class="settings-row"><strong>'+e(j.title)+'</strong><p class="sub">Rechnung '+e(j.id.slice(4))+' · '+e(j.address||'Einsatzort offen')+'</p></div>').join('')+'</div>',btn('Abbrechen','close-modal')+((plan.newObjects.length||plan.newJobs.length)?'<button class="btn primary" id="invoice-import-confirm">Daten ergänzen</button>':''));
+   const confirmButton=$('#invoice-import-confirm');if(confirmButton)confirmButton.onclick=()=>{
+    try{
+     if(window.Cloud?.configured&&(!Cloud.canAdmin()||Cloud.isPending()))throw Error('Cloud nicht bereit.');
+     const fresh=planInvoiceMerge(packet,state);
+     if(JSON.stringify([fresh.newObjects,fresh.newJobs,fresh.warnings])!==JSON.stringify([plan.newObjects,plan.newJobs,plan.warnings]))throw Error('Datenstand geändert. Bitte Import erneut öffnen.');
+     const old=state;state=fresh.next;if(!persist()){state=old;throw Error('Änderung nicht gespeichert.');}
+     modal.close();render();notify(window.Cloud?.configured?'Import zur Cloud-Synchronisierung übergeben.':'Rechnungsdaten ergänzt.');
+    }catch(err){notify('Import nicht durchgeführt: '+err.message,5000)}
+   }
+  }catch(err){notify('Import fehlgeschlagen: '+err.message,5000)}
+ };
+ file.click();
+}
+
 $('#importfile').onchange=async ev=>{let f=ev.target.files[0];ev.target.value='';if(!f)return;try{if(window.Cloud?.configured&&(!Cloud.canAdmin()||Cloud.hasRecords()))throw Error('Import ist nur für Administratoren in einem leeren Cloud-Arbeitsbereich möglich.');if(f.size>20e6)throw Error('Datei ist zu groß.');let next=sanitize(JSON.parse(await f.text()));if(window.Cloud?.configured){for(const r of [...next.jobs,...next.meters]){r.photos=await Promise.all(r.photos.map(async p=>p.length>170000?compressPhoto(await (await fetch(p)).blob()):p))}if(next.company.logo.length>170000)next.company.logo=await compressPhoto(await (await fetch(next.company.logo)).blob());}if(confirm('Sicherung laden und aktuelle Daten durch '+next.jobs.length+' Aufträge und '+next.objects.length+' Objekte ersetzen?')){let old=state;state=next;if(!persist()){state=old;notify('Import nicht gespeichert. Bisherige Daten bleiben erhalten.',5000);return}render();notify('Sicherung wiederhergestellt.')}}catch(err){notify('Import fehlgeschlagen: '+err.message,5000)}};
 if(window.Cloud?.configured)app.hidden=true;
 render();
