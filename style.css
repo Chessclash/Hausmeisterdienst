@@ -152,3 +152,89 @@ body.cloud-worker [data-action^="delete-"],body.cloud-worker [data-action="new-e
 .visit-check input:checked+span strong{color:var(--green)}
 .visit-row-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 @media(max-width:760px){.visit-detail-row{flex-wrap:wrap;align-items:flex-start}.visit-row-actions{width:100%;justify-content:flex-start}.visit-detail-row .btn{min-height:44px}.visit-detail-row .visit-check{min-height:44px}.visit-services{font-size:13px}}
+
+/* Meter register: compact monthly workflow, scrollable year ledger and separate photos. */
+.meter-controls{display:grid;gap:14px;margin-bottom:16px;min-width:0}
+.meter-toolbar{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px;align-items:end}
+.meter-toolbar label{font-size:13px;font-weight:700;color:var(--muted);display:block;margin-bottom:5px}
+.meter-toolbar .field{margin:0;width:100%;min-width:0}
+.meter-period-nav{display:flex;align-items:center;gap:6px;min-width:0}
+.meter-period-nav .btn{flex:none;padding:6px 12px;font-size:19px;min-height:42px}
+.meter-period-nav input{flex:1}
+.meter-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;background:var(--bg);border-radius:11px;padding:4px}
+.meter-tabs button{border:0;white-space:normal;min-height:40px;padding:7px 8px;font-size:14px;background:transparent}
+.meter-tabs button.primary{background:var(--accent);color:#172a38;font-weight:750}
+.meter-progress{display:grid;gap:6px}
+.meter-progress>div:first-child{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px}
+.meter-progress>div:first-child span{color:var(--muted)}
+.meter-progress-bar{height:7px;border-radius:20px;background:var(--line);overflow:hidden}
+.meter-progress-bar span{height:100%;display:block;background:var(--green);border-radius:20px}
+.meter-section{padding:0;overflow:hidden;min-width:0;margin-bottom:14px}
+.meter-section-head{padding:15px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.meter-section-head h2{font-size:18px;line-height:1.2}
+.meter-scroll{max-width:100%;overflow:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+.meter-table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;table-layout:auto;font-variant-numeric:tabular-nums}
+.meter-table th,.meter-table td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:9px 10px;text-align:center;vertical-align:middle}
+.meter-table th:last-child,.meter-table td:last-child{border-right:0}
+.meter-table thead th{background:#e2eef2;color:#234655;font-size:12px;line-height:1.25;white-space:nowrap;font-weight:750}
+.meter-table tbody tr:nth-child(even)>*{background:#f0f6f7}
+.meter-table tbody tr:nth-child(odd)>*{background:var(--panel)}
+.meter-table tbody tr:last-child>*{border-bottom:0}
+.meter-table .meter-name-col{position:sticky;left:0;z-index:1;min-width:180px;max-width:245px;width:28%;text-align:left;box-shadow:2px 0 3px #10283a0b}
+.meter-table thead .meter-name-col{z-index:2}
+.meter-name-button{background:none;border:0;text-align:left;display:grid;gap:2px;max-width:100%;padding:0;color:var(--ink);font:inherit;overflow-wrap:anywhere;cursor:pointer}
+.meter-name-button strong{line-height:1.3}
+.meter-name-button span,.meter-name-button small{font-size:11px;color:var(--muted);line-height:1.25}
+.meter-table td.meter-month-cell{padding:4px 5px}
+.meter-table .active-month{background:#fff3d4!important}
+.meter-table .active-month .meter-cell-button.has-reading{color:#197b58;font-weight:800}
+.meter-cell-button{font:inherit;display:flex;justify-content:center;align-items:center;gap:3px;white-space:nowrap;min-width:65px;width:100%;min-height:42px;border:1px solid transparent;background:transparent;border-radius:6px;color:var(--ink);padding:5px 7px;cursor:pointer}
+.meter-cell-button:hover,.meter-photo-action:hover{border-color:var(--blue)}
+.meter-cell-button.missing-reading{border:1px dashed #9aadb4;color:var(--muted);font-size:17px}
+.meter-cell-button.has-reading{font-weight:650}
+.meter-has-photo{font-size:10px;color:var(--blue)}
+.meter-delta{font-size:12px;min-width:100px}
+.meter-delta small{font-size:11px}
+.meter-delta>small:last-child{display:block;line-height:1.25}
+.meter-alert{color:var(--red);font-size:12px;font-weight:650;margin-top:3px}
+.meter-photo-action{border:1px solid var(--line);border-radius:7px;padding:6px;background:var(--panel);color:var(--blue);white-space:nowrap;font-size:12px;min-height:35px}
+.meter-year-table{min-width:1050px}
+.meter-year-table .meter-name-col{width:205px}
+.meter-year-table .meter-cell-button{min-width:57px;font-size:12px}
+.meter-year-table .meter-month-cell{min-width:65px}
+.meter-photo-overview{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;padding:0 12px 12px}
+.meter-photo-card{padding:12px;display:grid;gap:8px;align-content:space-between;box-shadow:none}
+.meter-photo-card .sub{overflow-wrap:anywhere}
+.meter-photo-thumbs{display:flex;gap:5px;flex-wrap:wrap}
+.meter-photo-thumbs .meter-photo img{width:92px;height:86px}
+.meter-no-photo{font-size:12px;color:var(--muted);border:1px dashed var(--line);border-radius:8px;padding:18px 8px;text-align:center;width:100%}
+.meter-bulk-list{display:grid;gap:2px;margin-top:12px}
+.meter-bulk-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.meter-bulk-row strong,.meter-bulk-row small{display:block;font-size:13px;line-height:1.3}
+.meter-bulk-row small{font-size:11px;color:var(--muted)}
+.meter-bulk-row input{width:110px;flex:none;margin:0;text-align:right}
+.meter-details{display:grid;gap:7px;margin-bottom:14px}
+.meter-footer-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:15px 0}
+.meter-footer-actions small{color:var(--muted)}
+.darkmode .meter-table thead th{background:#24404c;color:#e3eff4}
+.darkmode .meter-table tbody tr:nth-child(even)>*{background:#20323d}
+.darkmode .meter-table .active-month{background:#4b442a!important;color:#fff4d8}
+.darkmode .meter-table .active-month .meter-cell-button.has-reading{color:#9ce3b9}
+@media(max-width:760px){
+ .meter-controls{padding:12px;gap:11px}
+ .meter-toolbar{grid-template-columns:1fr;gap:10px}
+ .meter-tabs button{font-size:12px;padding:7px 3px}
+ .meter-section-head{padding:12px}
+ .meter-section-head h2{font-size:16px}
+ .meter-table th,.meter-table td{padding:8px 7px}
+ .meter-table .meter-name-col{min-width:136px;max-width:154px;width:136px}
+ .meter-name-button strong{font-size:12px}
+ .meter-name-button small,.meter-name-button span{font-size:10px}
+ .meter-month-table{min-width:475px}
+ .meter-cell-button{min-width:64px;font-size:12px}
+ .meter-tabs{gap:2px}
+ .meter-photo-overview{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0 8px 8px}
+ .meter-photo-card{padding:9px;font-size:12px}
+ .meter-photo-card .btn{padding:6px;font-size:11px;white-space:normal}
+ .meter-progress>div:first-child{font-size:12px}
+}
