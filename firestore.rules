@@ -12,7 +12,7 @@ service cloud.firestore {
     }
     function member() {
       return verified() && exists(ownMember()) &&
-        get(ownMember()).data.role in ['admin', 'member'];
+        get(ownMember()).data.role in ['admin', 'lead', 'member'];
     }
     function admin() { return member() && get(ownMember()).data.role == 'admin'; }
     function operational(kind) { return kind in ['jobs', 'objects', 'materials', 'meters']; }
@@ -43,26 +43,86 @@ service cloud.firestore {
         d.revision is int && d.revision > 0 && validPayload(d) &&
         d.updatedBy == request.auth.uid && d.updatedEmail == email() && d.updatedAt == request.time;
     }
+    function membership() { return get(ownMember()).data; }
+    function assigned(id) {
+      let m = membership();
+      let temporary = m.get('temporary', {});
+      return id is string && id.size() > 0 &&
+        (id in m.get('objectIds', []) ||
+         (id in temporary && temporary[id] is timestamp && request.time < temporary[id]));
+    }
+    function right(name) { return membership().get('permissions', {}).get(name, false) == true; }
+    function scoped(d) {
+      return (d.kind == 'objects' && assigned(d.id)) ||
+        (d.kind in ['jobs','meters'] && assigned(d.payload.objectId)) ||
+        (d.kind == 'company' && d.id == 'profile');
+    }
+    function validMember() {
+      let d = request.resource.data;
+      let p = d.permissions;
+      return d.keys().hasOnly(['role','name','objectIds','temporary','permissions']) &&
+        d.keys().hasAll(['role','name','objectIds','temporary','permissions']) &&
+        d.role in ['lead','member'] && d.name is string && d.name.size() <= 120 &&
+        d.objectIds is list && d.objectIds.size() <= 100 &&
+        d.temporary is map && d.temporary.size() <= 100 &&
+        p is map && p.keys().hasOnly(['jobs','meters','damage','plan']) &&
+        p.keys().hasAll(['jobs','meters','damage','plan']) &&
+        p.jobs is bool && p.meters is bool && p.damage is bool && p.plan is bool;
+    }
+    function damage(d) {
+      return d.kind == 'jobs' && d.payload.categories is list &&
+        d.payload.categories.size() == 1 && d.payload.categories[0] == 'Schadensmeldung';
+    }
+    function followup(d) {
+      let p = d.payload;
+      let prevId = 'jobs_' + p.previousId;
+      let prev = /databases/$(database)/documents/records/$(prevId);
+      let before = get(prev).data;
+      let after = getAfter(prev).data;
+      return p.previousId is string && p.previousId.matches('[A-Za-z0-9_-]{1,100}') &&
+        before.kind == 'jobs' && before.payload.objectId == p.objectId &&
+        before.payload.status != 'Erledigt' && before.payload.get('nextId','') == '' &&
+        before.payload.repeat in ['Wöchentlich','Monatlich','Jährlich'] &&
+        after.payload.status == 'Erledigt' && after.payload.nextId == d.id &&
+        p.status == 'Offen' && p.repeat == before.payload.repeat &&
+        p.title == before.payload.title && p.categories == before.payload.categories &&
+        p.assignee == before.payload.assignee;
+    }
+    function mayCreate(d) {
+      return scoped(d) &&
+        ((d.kind == 'jobs' && (right('plan') || (right('damage') && damage(d)) ||
+          (right('jobs') && d.payload.get('previousId','') != '' && followup(d)))) ||
+         (d.kind == 'meters' && right('meters')));
+    }
+    function mayUpdate(old, next) {
+      return scoped(old) && scoped(next) &&
+        ((old.kind == 'jobs' && old.payload.objectId == next.payload.objectId &&
+          (right('plan') ||
+           ((right('jobs') || (right('damage') && damage(old))) &&
+            next.payload.diff(old.payload).affectedKeys().hasOnly(
+               ['status','checklist','note','photos','nextId','completedOn','completedBy'])))) ||
+         (old.kind == 'meters' && right('meters') && old.payload.objectId == next.payload.objectId));
+    }
     match /members/{mail} {
-      // Only a verified owner of the matching email or an admin can read this access entry.
       allow get: if verified() && (mail == email() || admin());
       allow list: if admin();
-      // The first admin is created in the Firebase console. App admins may only grant member rights.
-      allow create: if admin() && mail == mail.lower() && mail.matches('[^/@]+@[^/@]+') &&
-        request.resource.data.keys().hasOnly(['role']) && request.resource.data.role == 'member';
-      allow update: if false;
-      allow delete: if admin() && resource.data.role == 'member';
+      // Existing admins are protected. Only admins manage scoped colleagues.
+      allow create: if admin() && mail == mail.lower() && mail.matches('[^/@]+@[^/@]+') && validMember();
+      allow update: if admin() && resource.data.role in ['member','lead'] && validMember();
+      allow delete: if admin() && resource.data.role in ['member','lead'];
     }
     match /records/{recordId} {
-      allow read: if member();
+      // Nonexistent document reads are needed for revision-checked creates.
+      allow get: if member() && (admin() || resource == null || scoped(resource.data));
+      allow list: if member() && (admin() || scoped(resource.data));
       allow create: if member() && validRecord(recordId) &&
         request.resource.data.revision == 1 &&
-        (admin() || operational(request.resource.data.kind));
+        (admin() || mayCreate(request.resource.data));
       allow update: if member() && validRecord(recordId) &&
         request.resource.data.kind == resource.data.kind &&
         request.resource.data.id == resource.data.id &&
         request.resource.data.revision == resource.data.revision + 1 &&
-        (admin() || operational(resource.data.kind));
+        (admin() || mayUpdate(resource.data, request.resource.data));
       allow delete: if admin();
     }
     match /{document=**} { allow read, write: if false; }
