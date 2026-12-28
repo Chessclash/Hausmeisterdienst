@@ -38,7 +38,7 @@ function normalizeAccess(data){const temporary={};for(const [id,t] of Object.ent
 function activeIds(a=access,now=Date.now()){return [...new Set([...a.objectIds,...Object.keys(a.temporary).filter(id=>a.temporary[id]>now)])].sort()}
 function allowed(id){return role==='admin'||activeIds().includes(id)}
 function can(k){return !configured||role==='admin'||access.permissions[k]===true}
-function stopRecords(){if(recordStop)recordStop();recordStop=null;clearTimeout(expiryTimer);expiryTimer=null;scopeStamp++;querySpecs=[];connected=false;remote=new Map();base=new Map();versions=new Map();pending=false;deferred=false;failure=null;by('cloud-busy').hidden=true;if(by('modal'))by('modal').inert=false;}
+function stopRecords(){stopWorkflow();if(recordStop)recordStop();recordStop=null;clearTimeout(expiryTimer);expiryTimer=null;scopeStamp++;querySpecs=[];connected=false;remote=new Map();base=new Map();versions=new Map();pending=false;deferred=false;failure=null;by('cloud-busy').hidden=true;if(by('modal'))by('modal').inert=false;}
 function stop(){if(memberStop)memberStop();memberStop=null;stopRecords();role='';scopeKey='';access={objectIds:[],temporary:{},permissions:{}};}
 function clearShared(){const m=by('modal');if(m?.open)m.close();if(m)m.innerHTML='';adapter.clear();by('app').hidden=true;by('app').inert=true;}
 function queries(ids){const col=F.collection(db,'records');if(role==='admin')return [col];const q=(kind,field,id)=>F.query(col,F.where('kind','==',kind),F.where(field,'==',id));return [q('company','id','profile'),...ids.flatMap(id=>[q('objects','id',id),q('jobs','payload.objectId',id),q('meters','payload.objectId',id)])];}
@@ -61,6 +61,7 @@ function switchScope(a,g,force=false){
   if(connected&&(adapter.isEditing()||by('modal')?.open)){deferred=true;decorate();return}
   applyRemote(remote);
  },err=>{if(g===generation&&sc===scopeStamp){if(stable(activeIds())!==stable(ids))switchScope(access,g,true);else blockError(err)}}));
+ startWorkflow(ids,g,sc);
  const expiry=Math.min(...Object.values(a.temporary).filter(t=>t>Date.now()));
  if(Number.isFinite(expiry))expiryTimer=setTimeout(()=>switchScope(access,g,true),Math.min(2147483647,Math.max(1,expiry-Date.now()+30)));
 }
@@ -90,6 +91,7 @@ function decorate(){
 function canNav(p){return !configured||role==='admin'||!['materials','company'].includes(p)}
 function canAction(a){
  if(!configured||role==='admin')return true;
+ if(workflowReady&&/^(week-plan-turnus|week-plan-bundle|split-due-bundle)$/.test(a))return can('jobs')||can('plan');
  if(/^nav-/.test(a))return canNav(a.slice(4));
  if(/^(delete-|new-object$|edit-object$|new-employee$|edit-employee$|invite-employee$|import-|export-json$|export-csv$|demo$|accept-company-invite$|new-material$|edit-material$|material-|map-place$|map-clear$)/.test(a))return false;
  if(/^(new-job$|object-job$|duplicate-job$|week-new-job$|week-plan-|week-move-|split-due-bundle$|split-planned-visit$|meter-plan$)/.test(a))return can('plan');
@@ -114,6 +116,53 @@ function write(s){
   adapter.savePrefs(snapshot.prefs);const latest=await readScoped();if(stamp!==generation||scope!==scopeStamp||!role)return;setBusy(false);if(by('modal')?.open)by('modal').close();applyRemote(latest);adapter.notify('Mit der Cloud synchronisiert.');
  }catch(err){if(stamp===generation&&scope===scopeStamp&&role){if(committed){setBusy(false);blockError(Error('Änderung wurde gespeichert, aber der aktuelle Cloud-Stand konnte nicht geladen werden. Bitte erneut verbinden.'));}else showFailure(err,snapshot)}}})();return true;
 }
+
+// v10 workflow records live separately so older app versions cannot overwrite them.
+let workflowReady=false,workflowRows=new Map(),workflowStops=[],workflowPending=false,workflowState='inactive';
+function stopWorkflow(){for(const fn of workflowStops)fn();workflowStops=[];workflowReady=false;workflowRows=new Map();workflowPending=false;workflowState='inactive';}
+function workflowRefresh(){if(connected)adapter.refresh?.();}
+async function startWorkflow(ids,g,sc){
+ try{
+  await F.getDocFromServer(F.doc(db,'workflow_meta','access'));
+  if(g!==generation||sc!==scopeStamp)return;
+  const col=F.collection(db,'workflows'),mine=email(current.email);
+  const qs=role==='admin'?[col]:ids.flatMap(id=>[
+    F.query(col,F.where('kind','==','assignment'),F.where('objectId','==',id),F.where('assignee','==',mine)),
+    F.query(col,F.where('kind','==','request'),F.where('objectId','==',id),F.where('assignee','==',mine)),
+    F.query(col,F.where('kind','==','device'),F.where('objectId','==',id))
+  ]);
+  if(!qs.length){workflowReady=true;workflowState='ready';workflowRefresh();return;}
+  const maps=Array(qs.length).fill(null);
+  qs.forEach((q,i)=>workflowStops.push(F.onSnapshot(q,{includeMetadataChanges:true},snap=>{
+   if(g!==generation||sc!==scopeStamp||snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;
+   maps[i]=rows(snap);if(maps.some(m=>m===null))return;
+   workflowRows=combine(maps);workflowReady=true;workflowState='ready';workflowRefresh();
+  },err=>{if(g===generation&&sc===scopeStamp){stopWorkflow();workflowState='error';workflowRefresh();adapter.notify(errorText(err));}})));
+ }catch(err){if(g===generation&&sc===scopeStamp){workflowState=err?.code==='permission-denied'?'rules':'error';workflowRefresh();}}
+}
+async function workflowMembers(){
+ if(role!=='admin'||!workflowReady)throw Error('Keine Administratorfreigabe.');
+ const g=generation,sc=scopeStamp, snap=await F.getDocsFromServer(F.collection(db,'members'));
+ if(g!==generation||sc!==scopeStamp||role!=='admin')throw Error('Sitzung geändert.');
+ return snap.docs.map(d=>{const a=normalizeAccess(d.data());return {email:d.id,name:a.name||d.id,role:a.role,objects:a.role==='admin'?objectOptions().map(o=>o.id):activeIds(a)};}).filter(m=>['member','lead','admin'].includes(m.role));
+}
+async function workflowSave(data,expected=0){
+ if(!configured||!connected||!workflowReady||workflowPending||!current)throw Error('Arbeitsplanung nicht verbunden.');
+ if(!validId(data.id)||!allowed(data.objectId))throw Error('Objekt nicht freigegeben.');
+ const g=generation,sc=scopeStamp,mail=email(current.email),uid=current.uid;
+ workflowPending=true;
+ try{
+  const ref=F.doc(db,'workflows',data.id);
+  await F.runTransaction(db,async tx=>{
+   const snap=await tx.get(ref),old=snap.exists()?snap.data():null;
+   if((old?.revision||0)!==expected)throw Error('Dieser Eintrag wurde inzwischen geändert. Bitte erneut öffnen.');
+   tx.set(ref,{...data,revision:expected+1,updatedBy:uid,updatedEmail:mail,updatedAt:F.serverTimestamp()});
+  });
+  if(g!==generation||sc!==scopeStamp)throw Error('Sitzung geändert – bitte aktualisieren.');
+  adapter.notify('Mit der Cloud synchronisiert.');
+ }finally{if(g===generation&&sc===scopeStamp)workflowPending=false;}
+}
+
 function dateOf(ms){const d=new Date(ms-1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 function expiration(day){const d=new Date(day+'T00:00:00');d.setDate(d.getDate()+1);return F.Timestamp.fromDate(d)}
 function objectOptions(){return [...remote.values()].filter(r=>r.kind==='objects').map(r=>r.payload).sort((a,b)=>a.name.localeCompare(b.name,'de'))}
@@ -153,5 +202,5 @@ async function team(){if(!connected)return;const stamp=generation,sc=scopeStamp;
 async function start(a){adapter=a;if(!configured)return;localOriginal=adapter.localBackup();gate('Cloud-Verbindung','<p>Firebase wird geladen …</p>');if(!readyConfig){gate('Firebase noch nicht eingerichtet','<p>Bitte die Web-Konfiguration in firebase-config.js vollständig eintragen.</p>');return;}try{
  const version='13.5.1',baseUrl='https://www.gstatic.com/firebasejs/'+version+'/';const [I,AA,FF]=await Promise.all([import(baseUrl+'firebase-app.js'),import(baseUrl+'firebase-auth.js'),import(baseUrl+'firebase-firestore.js')]);A=AA;F=FF;const app=I.initializeApp(cfg);auth=A.getAuth(app);db=F.getFirestore(app);await A.setPersistence(auth,A.browserLocalPersistence);A.onAuthStateChanged(auth,u=>refreshUser(u));window.addEventListener('online',()=>{if(current)refreshUser(current);});window.addEventListener('offline',()=>{if(current&&role!=='admin'){stopRecords();clearShared();gate('Offline','<p>Objektfreigaben können ohne Verbindung nicht geprüft werden. Bitte erneut verbinden.</p>');}else decorate()});document.addEventListener('visibilitychange',()=>{if(!document.hidden&&current&&role!=='admin')refreshUser(current)});by('modal').addEventListener('close',()=>{if(deferred&&!pending&&!failure&&connected&&!adapter.isEditing())applyRemote(remote);});
  }catch(err){gate('Firebase konnte nicht geladen werden','<p>'+esc(errorText(err))+'</p><button class="btn primary" id="cloud-reload-page">Neu laden</button>');by('cloud-reload-page').onclick=()=>location.reload()}}
-root.Cloud={configured,start,write,decorate,memberForm,can,canAction,canNav,filterUI,allowed,canAdmin:()=>!configured||role==='admin',isPending:()=>pending,hasLocalBackup:()=>!!localOriginal,exportLocal:()=>{if(localOriginal)saveRecovery(localOriginal)},hasRecords:()=>remote.size>0,lastEditor:(k,id)=>remote.get(k+'_'+id)?.updatedEmail||'',currentEmail:()=>current?.email||'',get role(){return role},_test:{flatten,changes,parseRecords,stable,normalizeAccess,activeIds}};
+root.Cloud={configured,start,write,decorate,memberForm,workflowReady:()=>workflowReady,workflowState:()=>workflowState,workflowData:()=>Array.from(workflowRows.values()).map(clone),workflowMembers,workflowSave,workflowPending:()=>workflowPending,logout:()=>A.signOut(auth),memberName:()=>access.name||email(current?.email),can,canAction,canNav,filterUI,allowed,canAdmin:()=>!configured||role==='admin',isPending:()=>pending,hasLocalBackup:()=>!!localOriginal,exportLocal:()=>{if(localOriginal)saveRecovery(localOriginal)},hasRecords:()=>remote.size>0,lastEditor:(k,id)=>remote.get(k+'_'+id)?.updatedEmail||'',currentEmail:()=>current?.email||'',get role(){return role},_test:{flatten,changes,parseRecords,stable,normalizeAccess,activeIds}};
 })(typeof window==='undefined'?globalThis:window);

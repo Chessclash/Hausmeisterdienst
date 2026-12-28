@@ -1,7 +1,7 @@
 /* Offline shell for public GitHub Pages installation; no external traffic or user data cached. */
 const PREFIX='auftrag-objekt-mobile-'+new URL(self.registration.scope).pathname+':';
-const CACHE=PREFIX+'v9-object-access';
-const FILES=['./index.html','./style.css?v=roles9','./app.js?v=roles9','./firebase-config.js','./cloud.js?v=roles9','./qr.js','./meter-pdf.js?v=roles9','./manifest.webmanifest','./icon.svg','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
+const CACHE=PREFIX+'v10-team-workflow';
+const FILES=['./index.html','./style.css?v=workflow10','./app.js?v=workflow10','./workflow.js?v=workflow10','./firebase-config.js','./cloud.js?v=workflow10','./qr.js','./meter-pdf.js?v=workflow10','./manifest.webmanifest','./icon.svg','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
 const urls=FILES.map(f=>new URL(f,self.registration.scope).href);
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(urls))));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(PREFIX)&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
