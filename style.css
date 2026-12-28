@@ -238,3 +238,18 @@ body.cloud-worker [data-action^="delete-"],body.cloud-worker [data-action="new-e
  .meter-photo-card .btn{padding:6px;font-size:11px;white-space:normal}
  .meter-progress>div:first-child{font-size:12px}
 }
+
+/* Object-scoped membership controls */
+.cloud-object-list{max-height:340px;overflow:auto;border:1px solid var(--line,#d9e0e5);border-radius:12px;padding:0 12px;margin:9px 0 20px}
+.cloud-object-row{display:flex;gap:12px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line,#d9e0e5);padding:10px 0}
+.cloud-object-row:last-child{border-bottom:0}
+.cloud-object-row .checkboxrow{flex:1;margin:0;min-width:0}
+.cloud-object-row small,.cloud-member-row small{display:block;font-size:.83em;opacity:.8;margin-top:3px}
+.cloud-date-label{font-size:.77em;max-width:155px;margin:0}
+.cloud-date-label .field{font-size:.85rem;padding:8px;margin:4px 0 0}
+.cloud-member-row{gap:12px;align-items:flex-start}
+.cloud-member-row>div:first-child{min-width:0;overflow-wrap:anywhere;flex:1}
+.cloud-member-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px}
+.cloud-member-row p{margin:4px 0}
+[hidden]{display:none!important}
+@media(max-width:520px){.cloud-object-row{align-items:flex-start;flex-direction:column;gap:6px}.cloud-date-label{max-width:none;width:100%;padding-left:28px}.cloud-member-row{flex-wrap:wrap}.cloud-member-actions{justify-content:flex-start}}
