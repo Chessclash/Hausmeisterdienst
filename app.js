@@ -160,7 +160,7 @@ function sanitize(raw){
 try{const saved=localStorage.getItem(STORE);if(saved)state=sanitize(JSON.parse(saved));else{let old=JSON.parse(localStorage.getItem('hmpro_tasks')||'[]');if(Array.isArray(old)&&old.length)state=sanitize({...blank(),jobs:old.map(t=>({...t,id:String(t.id),status:t.done?'Erledigt':'Offen'}))});}}catch(err){console.warn(err);}
 let page='home',weekStart=startOfWeek(today()),selection=today(),month=dt(today()),calView='month',filters={q:'',status:'all',cat:'all',priority:'all'},mapFilter={type:'all',date:'all',city:'all',status:'all',cat:'all',object:'all'},mapCenter={lon:10.4,lat:51.1,z:5},chosenMapJob=null,placing=null,mapLocation=null,mapLocationBusy=false,mapCleanup=null,toastTimer,modalCancel=null;
 function persist(){if(window.Cloud?.configured)return Cloud.write(state);try{localStorage.setItem(STORE,JSON.stringify(state));return true;}catch(err){notify('Speicher voll oder gesperrt. Bitte Daten sichern. Änderungen können beim Neuladen verloren gehen.',6000);return false;}}
-function notify(msg,ms=2800){if(window.Cloud?.isPending())msg='Synchronisierung läuft …';toastEl.textContent=msg;toastEl.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toastEl.classList.remove('show'),ms)}
+function notify(msg,ms=2800){if(window.Cloud?.isPending())msg=L('Synchronisierung läuft …');toastEl.textContent=msg;toastEl.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toastEl.classList.remove('show'),ms)}
 function commit(msg){let ok=persist();render();if(ok&&msg)notify(msg)}
 function dateSort(a,b){return a.date.localeCompare(b.date)||a.title.localeCompare(b.title,'de')}
 const getJob=id=>state.jobs.find(t=>t.id===id),getObj=id=>state.objects.find(o=>o.id===id);
@@ -306,7 +306,7 @@ function materials(){
 }
 let meterObjectFilter='all', meterMonth=today().slice(0,7), meterTab='month';
 const validMeterMonth=p=>typeof p==='string'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(p)&&validDate(p+'-01');
-const meterMonthLabel=(p,shortName=false)=>fmt(p+'-01',{month:shortName?'short':'long',year:'numeric'});
+const meterMonthLabel=(p,shortName=false)=>employeeActive()?new Date(p+'-01T12:00:00').toLocaleDateString(Workflow.locale(),{month:shortName?'short':'long',year:'numeric'}):fmt(p+'-01',{month:shortName?'short':'long',year:'numeric'});
 const meterMove=(p,n)=>{const d=dt(p+'-01');d.setMonth(d.getMonth()+n);return key(d).slice(0,7)};
 const meterNum=v=>Number(v).toLocaleString('de-DE',{maximumFractionDigits:8});
 const meterSerialNorm=s=>String(s||'').replace(/\s+/g,'').toUpperCase();
@@ -416,6 +416,17 @@ function meters(){
  (gs.length?meterSections(gs):'<div class="card">'+empty('Keine Zähler','Lege einen festen Zähler für das Objekt an.',btn('＋ Zähler','new-meter','primary'))+'</div>')+
  (gs.length?'<div class="meter-footer-actions">'+btn('Monatliche Ablesung planen','meter-plan')+'<small>Ein Zähler bleibt in einer Zeile. Tippe auf einen Monatswert, um ihn zu erfassen oder zu korrigieren.</small></div>':'');
 }
+let workerMeterPeriod=today().slice(0,7),workerMeterView='month';
+function openWorkerMeters(oid){
+ const o=getObj(oid);if(!o||!Cloud.allowed(oid))return;const gs=meterGroups(state.meters,oid),p=workerMeterPeriod,prev=meterMove(p,-1),periods=workerMeterView==='year'?Array.from({length:12},(_,i)=>p.slice(0,4)+'-'+String(i+1).padStart(2,'0')):[prev,p];
+ const tr=key=>Workflow.t(key),label=v=>new Date(v+'-01T12:00:00').toLocaleDateString(Workflow.locale(),{month:'short',year:workerMeterView==='year'?undefined:'numeric'}),num=v=>Number(v).toLocaleString(Workflow.locale(),{maximumFractionDigits:4});
+ const control='<label>'+e(tr('meterMonth'))+'<input type="month" id="worker-meter-period" class="field" value="'+e(p)+'"></label><div class="wf-segment">'+['month','year','photos'].map(k=>'<button type="button" class="wf-btn '+(workerMeterView===k?'active':'')+'" data-worker-meter-view="'+k+'">'+e(tr(k))+'</button>').join('')+'</div>';
+ const val=(g,period)=>{const r=g.readings.get(period);return '<td><button class="meter-cell-button" data-action="meter-read" '+meterAttrs(g,period)+' '+(!Cloud.can('meters')?'disabled':'')+'>'+e(r?num(r.value):'＋')+'</button></td>';};
+ const table='<div class="meter-scroll"><table class="meter-table"><thead><tr><th>'+e(L('Zähler / Standort'))+'</th>'+periods.map(v=>'<th>'+e(label(v))+'</th>').join('')+(workerMeterView==='month'?'<th>'+e(L('Verbrauch'))+'</th>':'')+'</tr></thead><tbody>'+gs.map(g=>'<tr><th>'+e(g.owner)+'<small style="display:block">'+e(g.location+' · '+g.unit)+'</small></th>'+periods.map(v=>val(g,v)).join('')+(workerMeterView==='month'?'<td>'+e(meterConsumption(g,p).value===undefined?'–':num(meterConsumption(g,p).value))+'</td>':'')+'</tr>').join('')+'</tbody></table></div>';
+ const photos=gs.map(g=>{const r=g.readings.get(p);return '<div class="wf-card"><strong>'+e(g.owner)+'</strong><p>'+e(g.location+' · '+g.serial)+'</p>'+((r?.photos||[]).map(v=>'<img class="wf-photo" src="'+e(v)+'" alt="'+e(L('Zählerfoto'))+'">').join('')||'<p>'+e(L('Kein Foto'))+'</p>')+(Cloud.can('meters')?btn(tr('readMeter'),'meter-read','small',meterAttrs(g,p)):'')+'</div>';}).join('');
+ mf(tr('meters')+' · '+o.name,control+'<p>'+gs.filter(g=>g.readings.has(p)).length+' / '+gs.length+' '+e(tr('recorded'))+'</p>'+(gs.length?(workerMeterView==='photos'?photos:table):'<p>'+e(tr('noMeters'))+'</p>'),btn(tr('close'),'close-modal')+(Cloud.can('meters')&&gs.length?btn(L('Monat erfassen'),'meter-bulk','primary','data-object="'+e(oid)+'"'):''));
+ meterMonth=p;document.getElementById('worker-meter-period').onchange=ev=>{if(validMeterMonth(ev.target.value)){workerMeterPeriod=ev.target.value;openWorkerMeters(oid);}};modal.querySelectorAll('[data-worker-meter-view]').forEach(b=>b.onclick=()=>{workerMeterView=b.dataset.workerMeterView;openWorkerMeters(oid);});
+}
 function selectedMeter(id,objectId){return meterGroups(state.meters,'all').find(g=>g.id===id&&g.objectId===objectId)}
 function meterDetail(id,objectId){
  const g=selectedMeter(id,objectId);if(!g)return;
@@ -434,7 +445,7 @@ function meterBuildReading(g,p,value,date,serial,note,photos){
 }
 function meterApplyRecords(records,message){
  const old=state.meters,byId=new Map(records.map(r=>[r.id,r]));
- if(records.length>100){notify('Bitte höchstens 100 Ablesungen gleichzeitig speichern.');return}
+ if(records.length>100){notify(L('Bitte höchstens 100 Ablesungen gleichzeitig speichern.'));return}
  state.meters=[...old.map(m=>byId.get(m.id)||m),...records.filter(r=>!old.some(m=>m.id===r.id))];
  if(!persist()){state.meters=old;return}modal.close();render();notify(message);
 }
@@ -442,29 +453,29 @@ function meterReadForm(id,objectId,p){
  const g=selectedMeter(id,objectId);if(!g||!validMeterMonth(p))return;
  const r=meterReading(g,p),last=[...g.readings.values()].filter(x=>x.period<p&&x.serial).sort((a,b)=>b.period.localeCompare(a.period))[0],old=r?.record,serial=r?r.serial:last?.serial||g.serial;
  let pics=[...(r?.photos||[])],busy=false;
- const markup=()=>pics.map((photo,i)=>'<div class="photo-tile"><img src="'+photo+'" alt="Zählerfoto '+(i+1)+'"><button class="btn small" type="button" data-remove-reading-photo="'+i+'">Entfernen</button></div>').join('');
- mf('Ablesung – '+meterMonthLabel(p),'<form id="recordform"><div class="notice"><strong>'+e(g.owner)+'</strong><p>'+e(g.location+' · '+g.kind+' · '+g.unit)+'</p>'+(last?'<p>Vorheriger dokumentierter Stand: '+e(meterNum(last.value)+' '+g.unit+' ('+meterMonthLabel(last.period)+')')+'</p>':'')+'</div>'+inp('Zählerstand ('+g.unit+')','value',r?.value??'','number','required min="0" step="any" inputmode="decimal"')+inp('Ablesedatum (optional)','date',r?.date||(p===today().slice(0,7)?today():''),'date')+inp('Zählernummer (bei Wechsel ändern)','serial',serial,'text','maxlength="100"')+'<div id="reading-warning" class="meter-alert" role="status"></div>'+ta('Bemerkungen / Zählerwechsel','note',old?.note||'','rows="3"')+'<label>Zählerfotos (bis zu 4)</label><div class="meter-file-row"><label class="btn" for="reading-camera">Kamera öffnen</label><input id="reading-camera" type="file" accept="image/*" capture="environment" class="sr-only"><label class="btn" for="reading-files">Fotos auswählen</label><input id="reading-files" type="file" accept="image/*" multiple class="sr-only"></div><div class="photo-grid" id="reading-preview">'+markup()+'</div></form>',btn('Abbrechen','close-modal')+'<button type="submit" class="btn primary" form="recordform">Speichern</button>');
+ const markup=()=>pics.map((photo,i)=>'<div class="photo-tile"><img src="'+photo+'" alt="'+e(L('Zählerfoto'))+' '+(i+1)+'"><button class="btn small" type="button" data-remove-reading-photo="'+i+'">'+e(L('Entfernen'))+'</button></div>').join('');
+ mf(L('Ablesung')+' – '+meterMonthLabel(p),'<form id="recordform"><div class="notice"><strong>'+e(g.owner)+'</strong><p>'+e(g.location+' · '+L(g.kind)+' · '+g.unit)+'</p>'+(last?'<p>'+e(L('Vorheriger dokumentierter Stand'))+': '+e(meterNum(last.value)+' '+g.unit+' ('+meterMonthLabel(last.period)+')')+'</p>':'')+'</div>'+inp(L('Zählerstand')+' ('+g.unit+')','value',r?.value??'','number','required min="0" step="any" inputmode="decimal"')+inp(L('Ablesedatum (optional)'),'date',r?.date||(p===today().slice(0,7)?today():''),'date')+inp(L('Zählernummer (bei Wechsel ändern)'),'serial',serial,'text','maxlength="100"')+'<div id="reading-warning" class="meter-alert" role="status"></div>'+ta(L('Bemerkungen / Zählerwechsel'),'note',old?.note||'','rows="3"')+'<label>'+e(L('Zählerfotos (bis zu 4)'))+'</label><div class="meter-file-row"><label class="btn" for="reading-camera">'+e(L('Kamera öffnen'))+'</label><input id="reading-camera" type="file" accept="image/*" capture="environment" class="sr-only"><label class="btn" for="reading-files">'+e(L('Fotos auswählen'))+'</label><input id="reading-files" type="file" accept="image/*" multiple class="sr-only"></div><div class="photo-grid" id="reading-preview">'+markup()+'</div></form>',btn(L('Abbrechen'),'close-modal')+'<button type="submit" class="btn primary" form="recordform">'+e(L('Speichern'))+'</button>');
  const f=$('#recordform'),preview=$('#reading-preview'),save=modal.querySelector('[form="recordform"]');
- const warning=()=>{const v=f.elements.value.value,s=f.elements.serial.value;$('#reading-warning').textContent=last&&s&&meterSerialNorm(s)!==meterSerialNorm(last.serial)?'Zählerwechsel – kein Verbrauch über den Wechsel berechnet.':last&&v!==''&&+v<last.value?'Achtung: Stand ist niedriger als zuvor. Zählernummer oder Eingabe prüfen.':'';};
+ const warning=()=>{const v=f.elements.value.value,s=f.elements.serial.value;$('#reading-warning').textContent=last&&s&&meterSerialNorm(s)!==meterSerialNorm(last.serial)?L('Zählerwechsel – kein Verbrauch über den Wechsel berechnet.'):last&&v!==''&&+v<last.value?L('Achtung: Stand ist niedriger als zuvor. Zählernummer oder Eingabe prüfen.'):'';};
  f.addEventListener('input',warning);warning();
  preview.onclick=ev=>{const b=ev.target.closest('[data-remove-reading-photo]');if(b&&!busy){pics.splice(+b.dataset.removeReadingPhoto,1);preview.innerHTML=markup()}};
- const load=async ev=>{if(busy)return;busy=true;save.disabled=true;const files=[...ev.target.files];if(files.length>4-pics.length)notify('Maximal 4 Fotos pro Ablesung.');for(const file of files.slice(0,4-pics.length)){try{pics.push(await compressPhoto(file))}catch{notify('Foto konnte nicht gelesen werden.')}}preview.innerHTML=markup();ev.target.value='';busy=false;save.disabled=false;};
+ const load=async ev=>{if(busy)return;busy=true;save.disabled=true;const files=[...ev.target.files];if(files.length>4-pics.length)notify(L('Maximal 4 Fotos pro Ablesung.'));for(const file of files.slice(0,4-pics.length)){try{pics.push(await compressPhoto(file))}catch{notify(L('Foto konnte nicht gelesen werden.'))}}preview.innerHTML=markup();ev.target.value='';busy=false;save.disabled=false;};
  $('#reading-camera').onchange=load;$('#reading-files').onchange=load;
  f.onsubmit=ev=>{ev.preventDefault();if(busy)return;const d=Object.fromEntries(new FormData(f));if(d.value===''||!Number.isFinite(+d.value)||+d.value<0||(d.date&&!validDate(d.date)))return;
-  if(last&&meterSerialNorm(d.serial)===meterSerialNorm(last.serial)&&+d.value<last.value&&!confirm('Der Stand ist niedriger als zuvor. Trotzdem speichern?'))return;
+  if(last&&meterSerialNorm(d.serial)===meterSerialNorm(last.serial)&&+d.value<last.value&&!confirm(L('Der Stand ist niedriger als zuvor. Trotzdem speichern?')))return;
   const sourceNote=old?.note||'',note=sourceNote.includes('Originalspalten')&&!d.note.includes(sourceNote)?sourceNote+'\nKorrektur: '+d.note:d.note;
-  meterApplyRecords([meterBuildReading(g,p,+d.value,d.date,d.serial.trim(),note,pics)],'Ablesung gespeichert.');
+  meterApplyRecords([meterBuildReading(g,p,+d.value,d.date,d.serial.trim(),note,pics)],L('Ablesung gespeichert.'));
  };
 }
 function meterBulk(objectId){
  const gs=meterGroups(state.meters,objectId);if(!gs.length)return;
- mf('Monat erfassen – '+meterMonthLabel(meterMonth),'<form id="bulk-meter-form">'+inp('Ablesedatum für neue Werte (optional)','date',meterMonth===today().slice(0,7)?today():'','date')+'<p class="sub">Leere Felder bleiben unverändert. Zählerwechsel und Fotos über die einzelne Ablesung erfassen.</p><div class="meter-bulk-list">'+gs.map((g,i)=>{const r=meterReading(g,meterMonth),prev=meterReading(g,meterMove(meterMonth,-1));return '<label class="meter-bulk-row"><div><strong>'+e(g.owner)+'</strong><small>'+e(g.location+(prev?' · Vormonat '+meterNum(prev.value)+' '+g.unit:''))+'</small></div><input class="field" type="number" step="any" min="0" inputmode="decimal" name="value_'+i+'" aria-label="'+e(g.owner+' '+g.location+' Zählerstand')+'" value="'+e(r?.value??'')+'" placeholder="–"></label>'}).join('')+'</div></form>',btn('Abbrechen','close-modal')+'<button type="submit" class="btn primary" form="bulk-meter-form">Ablesungen speichern</button>');
+ mf(L('Monat erfassen')+' – '+meterMonthLabel(meterMonth),'<form id="bulk-meter-form">'+inp(L('Ablesedatum für neue Werte (optional)'),'date',meterMonth===today().slice(0,7)?today():'','date')+'<p class="sub">'+e(L('Leere Felder bleiben unverändert. Zählerwechsel und Fotos über die einzelne Ablesung erfassen.'))+'</p><div class="meter-bulk-list">'+gs.map((g,i)=>{const r=meterReading(g,meterMonth),prev=meterReading(g,meterMove(meterMonth,-1));return '<label class="meter-bulk-row"><div><strong>'+e(g.owner)+'</strong><small>'+e(g.location+(prev?' · Vormonat '+meterNum(prev.value)+' '+g.unit:''))+'</small></div><input class="field" type="number" step="any" min="0" inputmode="decimal" name="value_'+i+'" aria-label="'+e(g.owner+' '+g.location+' Zählerstand')+'" value="'+e(r?.value??'')+'" placeholder="–"></label>'}).join('')+'</div></form>',btn(L('Abbrechen'),'close-modal')+'<button type="submit" class="btn primary" form="bulk-meter-form">'+e(L('Ablesungen speichern'))+'</button>');
  $('#bulk-meter-form').onsubmit=ev=>{ev.preventDefault();const d=Object.fromEntries(new FormData(ev.target)),records=[];if(d.date&&!validDate(d.date))return;
   for(let i=0;i<gs.length;i++){const g=gs[i],v=d['value_'+i],r=meterReading(g,meterMonth),prev=meterReading(g,meterMove(meterMonth,-1));if(v===''||+v===r?.value)continue;if(!Number.isFinite(+v)||+v<0)return;
-   const serial=r?r.serial:prev?.serial||g.serial;if(prev&&serial&&meterSerialNorm(serial)===meterSerialNorm(prev.serial)&&+v<prev.value){notify('Niedriger Stand bei '+g.owner+'. Bitte einzeln prüfen oder Zählerwechsel erfassen.',6000);return;}
+   const serial=r?r.serial:prev?.serial||g.serial;if(prev&&serial&&meterSerialNorm(serial)===meterSerialNorm(prev.serial)&&+v<prev.value){notify(L('Niedriger Stand bei')+' '+g.owner+'. '+L('Bitte einzeln prüfen oder Zählerwechsel erfassen.'),6000);return;}
    records.push(meterBuildReading(g,meterMonth,+v,d.date,serial,r?.record?.note||'',r?.photos||[]));
   }
-  if(!records.length){modal.close();notify('Keine Änderungen.');return}meterApplyRecords(records,records.length+' Ablesungen gespeichert.');
+  if(!records.length){modal.close();notify(L('Keine Änderungen.'));return}meterApplyRecords(records,records.length+' '+L('Ablesungen gespeichert.'));
  };
 }
 function meterPlan(){
@@ -553,7 +564,9 @@ function mapPage(){const ts=mapItems(),mapped=ts.filter(x=>coord(x.t)),unmapped=
 }
 function locateMap(){if(mapLocationBusy)return;if(!navigator.geolocation){notify('Dieses Gerät unterstützt keine Standortbestimmung.');return}mapLocationBusy=true;render();navigator.geolocation.getCurrentPosition(p=>{mapLocationBusy=false;if(page!=='map')return;mapLocation={lat:p.coords.latitude,lon:p.coords.longitude,accuracy:p.coords.accuracy};mapCenter={lat:Math.max(-80,Math.min(80,mapLocation.lat)),lon:mapLocation.lon,z:13};render();notify('Dein Standort wurde angezeigt.')},err=>{mapLocationBusy=false;if(page==='map'){render();notify(err.code===1?'Standortfreigabe verweigert. Erlaube den Zugriff in den Browser-Einstellungen.':'Standort konnte nicht bestimmt werden. Bitte erneut versuchen.',5000)}},{enableHighAccuracy:true,timeout:12000,maximumAge:30000})}
 
-function mf(title,body,foot=''){if(modal.open)modal.close();modal.innerHTML='<div class="modalhead"><h2>'+e(title)+'</h2>'+btn('×','close-modal','icon','aria-label="Schließen"')+'</div><div class="modalbody">'+body+'</div>'+(foot?'<div class="modalfoot">'+foot+'</div>':'');modal.showModal();window.Cloud?.filterUI?.(modal)}
+function L(s){return window.EmployeeText?.text(s)||s;}
+function employeeActive(){return !!(window.Cloud?.configured&&!Cloud.canAdmin()&&Cloud.workflowReady?.());}
+function mf(title,body,foot=''){if(modal.open)modal.close();modal.dir=employeeActive()&&window.Workflow?.language?.()==='ary'?'rtl':'ltr';modal.lang=employeeActive()?Workflow.language():'de';modal.innerHTML='<div class="modalhead"><h2>'+e(title)+'</h2>'+btn('×','close-modal','icon','aria-label="'+e(L('Schließen'))+'"')+'</div><div class="modalbody">'+body+'</div>'+(foot?'<div class="modalfoot">'+foot+'</div>':'');modal.showModal();window.Cloud?.filterUI?.(modal)}
 const inp=(label,name,val='',type='text',extra='')=>'<label for="f_'+name+'">'+e(label)+'</label><input id="f_'+name+'" class="field" name="'+name+'" type="'+type+'" value="'+e(val)+'" '+extra+'>';
 const ta=(label,name,val='',extra='')=>'<label for="f_'+name+'">'+e(label)+'</label><textarea class="field" id="f_'+name+'" name="'+name+'" '+extra+'>'+e(val)+'</textarea>';
 const sel=(label,name,values,val)=>'<label for="f_'+name+'">'+e(label)+'</label><select class="field" id="f_'+name+'" name="'+name+'">'+opts(values,val)+'</select>';
@@ -568,19 +581,19 @@ const cityInput=v=>inp('Stadt','city',v,'text','list="cities" placeholder="z. B.
 const formfoot=(deleteAction,id)=> (id&&deleteAction?btn('Löschen',deleteAction,'danger','data-id="'+e(id)+'"'):'')+btn('Abbrechen','close-modal')+'<button type="submit" class="btn primary" form="recordform">Speichern</button>';
 function workerJobForm(id,damageObject=''){
  const old=id?getJob(id):null,isNew=!id;
- if(!isNew&&(!old||(!Cloud.can('jobs')&&!(Cloud.can('damage')&&jobCats(old).includes('Schadensmeldung'))))){notify('Keine Bearbeitungsfreigabe.');return}
+ if(!isNew&&(!old||(!Cloud.can('jobs')&&!(Cloud.can('damage')&&jobCats(old).includes('Schadensmeldung'))))){notify(L('Keine Bearbeitungsfreigabe.'));return}
  if(isNew&&window.Cloud?.configured&&!Cloud.can('damage')&&!Cloud.can('plan'))return;
  const pics=[...(old?.photos||[])];
- const photoMarkup=()=>pics.map((p,i)=>'<div class="photo-tile"><img src="'+p+'" alt="Foto '+(i+1)+'"><button data-remove-photo="'+i+'" type="button" aria-label="Foto entfernen">×</button></div>').join('');
- const form='<form id="recordform">'+(isNew?inp('Schaden / Beschreibung','title','','text','required maxlength="200"')+objectSelect(damageObject):sel('Status','status',statuses,old.status))+ta('Notizen','note',old?.note||'')+'<label>Fotos (max. 4)</label><input type="file" id="photos" class="field" accept="image/*" multiple><div class="photo-grid" id="photopreview">'+photoMarkup()+'</div></form>';
- mf(isNew?'Schaden melden':'Auftrag dokumentieren',form,formfoot(null,null));
+ const photoMarkup=()=>pics.map((p,i)=>'<div class="photo-tile"><img src="'+p+'" alt="'+e(L('Foto'))+' '+(i+1)+'"><button data-remove-photo="'+i+'" type="button" aria-label="'+e(L('Foto entfernen'))+'">×</button></div>').join('');
+ const form='<form id="recordform">'+(isNew?inp(L('Schaden / Beschreibung'),'title','','text','required maxlength="200"')+objectSelect(damageObject):'<label for="f_status">'+e(L('Status'))+'</label><select class="field" id="f_status" name="status">'+statuses.map(v=>'<option value="'+e(v)+'" '+(v===old.status?'selected':'')+'>'+e(window.Workflow?.stat(v)||v)+'</option>').join('')+'</select>')+ta(L('Notizen'),'note',old?.note||'')+'<label>'+e(L('Fotos (max. 4)'))+'</label><input type="file" id="photos" class="field" accept="image/*" multiple><div class="photo-grid" id="photopreview">'+photoMarkup()+'</div></form>';
+ mf(isNew?L('Schaden melden'):L('Auftrag dokumentieren'),form,btn(L('Abbrechen'),'close-modal')+'<button type="submit" class="btn primary" form="recordform">'+e(L('Speichern'))+'</button>');
  const f=$('#recordform'),preview=$('#photopreview');
  preview.onclick=ev=>{const b=ev.target.closest('[data-remove-photo]');if(b){pics.splice(+b.dataset.removePhoto,1);preview.innerHTML=photoMarkup()}};
- $('#photos').onchange=async ev=>{for(const file of [...ev.target.files].slice(0,4-pics.length)){try{pics.push(await compressPhoto(file))}catch(err){notify('Foto konnte nicht gelesen werden.')}}preview.innerHTML=photoMarkup();ev.target.value=''};
+ $('#photos').onchange=async ev=>{for(const file of [...ev.target.files].slice(0,4-pics.length)){try{pics.push(await compressPhoto(file))}catch(err){notify(L('Foto konnte nicht gelesen werden.'))}}preview.innerHTML=photoMarkup();ev.target.value=''};
  f.onsubmit=ev=>{ev.preventDefault();const d=Object.fromEntries(new FormData(f));
- if(isNew){const o=getObj(d.objectId);if(!o||!d.title.trim()){notify('Bitte ein freigegebenes Objekt und einen Titel wählen.');return}state.jobs.push({id:uid(),title:d.title.trim(),date:today(),city:o.city,address:o.address,postal:o.postal,objectId:o.id,categories:['Schadensmeldung'],priority:'Normal',status:'Offen',repeat:'Nie',note:d.note,assignee:'',checklist:[],photos:pics,nextId:'',lat:o.lat??null,lon:o.lon??null})}
+ if(isNew){const o=getObj(d.objectId);if(!o||!d.title.trim()){notify(L('Bitte ein freigegebenes Objekt und einen Titel wählen.'));return}state.jobs.push({id:uid(),title:d.title.trim(),date:today(),city:o.city,address:o.address,postal:o.postal,objectId:o.id,categories:['Schadensmeldung'],priority:'Normal',status:'Offen',repeat:'Nie',note:d.note,assignee:'',checklist:[],photos:pics,nextId:'',lat:o.lat??null,lon:o.lon??null})}
  else{const previous=old.status;old.status=d.status;old.note=d.note;old.photos=pics;recordCompletion(old,previous);if(old.status==='Erledigt')scheduleNext(old)}
- modal.close();commit(isNew?'Schadensmeldung gespeichert.':'Auftrag dokumentiert.')};
+ modal.close();commit(isNew?L('Schadensmeldung gespeichert.'):L('Auftrag dokumentiert.'))};
 }
 function openJob(id=null,template='',objectId='',dateOverride=''){
  if(window.Cloud?.configured&&!Cloud.can('plan')){if(id)workerJobForm(id);else if(template==='Schadensmeldung')workerJobForm(null,objectId);return}
@@ -790,7 +803,7 @@ document.addEventListener('click',ev=>{if(Date.now()<suppressDragClickUntil){ev.
 document.addEventListener('keydown',ev=>{if((ev.key==='Enter'||ev.key===' ')&&ev.target.matches('[role="button"][data-action]')){ev.preventDefault();ev.target.click()}});
 document.addEventListener('change',ev=>{
  if(ev.target.id==='meter-filter'){meterObjectFilter=ev.target.value;render();return;} if(ev.target.id==='meter-period'){if(validMeterMonth(ev.target.value)){meterMonth=ev.target.value;render()}return;} 
- const el=ev.target;if(['mailtype','mailobject','mailrecord'].includes(el.id)){if(el.id==='mailtype'){emailDraft.type=el.value;emailDraft.recordId=''}else if(el.id==='mailobject'){emailDraft.objectId=el.value;emailDraft.recordId=''}else emailDraft.recordId=el.value;prepareEmail(emailDraft);render();return;}if(el.dataset.checkJob){let t=getJob(el.dataset.checkJob);if(window.Cloud?.configured&&!Cloud.can('jobs')&&!Cloud.can('plan')&&!(Cloud.can('damage')&&jobCats(t).includes('Schadensmeldung'))){el.checked=!el.checked;notify('Keine Bearbeitungsfreigabe.');return}let c=t?.checklist[+el.dataset.index];if(c){c.done=el.checked;persist();detailJob(t.id)}}
+ const el=ev.target;if(['mailtype','mailobject','mailrecord'].includes(el.id)){if(el.id==='mailtype'){emailDraft.type=el.value;emailDraft.recordId=''}else if(el.id==='mailobject'){emailDraft.objectId=el.value;emailDraft.recordId=''}else emailDraft.recordId=el.value;prepareEmail(emailDraft);render();return;}if(el.dataset.checkJob){let t=getJob(el.dataset.checkJob);if(window.Cloud?.configured&&!Cloud.can('jobs')&&!Cloud.can('plan')&&!(Cloud.can('damage')&&jobCats(t).includes('Schadensmeldung'))){el.checked=!el.checked;notify('Keine Bearbeitungsfreigabe.');return}let c=t?.checklist[+el.dataset.index];if(c){c.done=el.checked;persist();if(employeeActive())Workflow.legacyDetail(t.id);else detailJob(t.id)}}
  const f={statusfilter:'status',catfilter:'cat',priofilter:'priority'};if(f[el.id]){filters[f[el.id]]=el.value;render()}
  const mf={maptype:'type',mapdate:'date',mapcity:'city',mapstatus:'status',mapcat:'cat',mapobject:'object'};if(mf[el.id]){mapFilter[mf[el.id]]=el.value;placing=null;chosenMapJob=null;render()}
 });
@@ -881,7 +894,8 @@ function openInvoiceImport(){
 }
 
 $('#importfile').onchange=async ev=>{let f=ev.target.files[0];ev.target.value='';if(!f)return;try{if(window.Cloud?.configured&&(!Cloud.canAdmin()||Cloud.hasRecords()))throw Error('Import ist nur für Administratoren in einem leeren Cloud-Arbeitsbereich möglich.');if(f.size>20e6)throw Error('Datei ist zu groß.');let next=sanitize(JSON.parse(await f.text()));if(window.Cloud?.configured){for(const r of [...next.jobs,...next.meters]){r.photos=await Promise.all(r.photos.map(async p=>p.length>170000?compressPhoto(await (await fetch(p)).blob()):p))}if(next.company.logo.length>170000)next.company.logo=await compressPhoto(await (await fetch(next.company.logo)).blob());}if(confirm('Sicherung laden und aktuelle Daten durch '+next.jobs.length+' Aufträge und '+next.objects.length+' Objekte ersetzen?')){let old=state;state=next;if(!persist()){state=old;notify('Import nicht gespeichert. Bisherige Daten bleiben erhalten.',5000);return}render();notify('Sicherung wiederhergestellt.')}}catch(err){notify('Import fehlgeschlagen: '+err.message,5000)}};
-if(window.Workflow)Workflow.attach({app,modal,state:()=>state,today,plusDay,startOfWeek,validDate,fmt,short,setWeek:d=>{weekStart=startOfWeek(d)},escape:e,notify,render,groupedJobs,dueBundles,jobCats,bundleLabel,getJob,getObj,planDueBundle,planDueVisit,commit,recordCompletion,scheduleNext,workerJobForm,detailJob,detailVisit,meters:()=>{page='meters';return meters();},meterDetail,uid,openMeter:(id)=>{meterObjectFilter=id;return meters();},mf,compressPhoto});
+if(window.Workflow)Workflow.attach({app,modal,state:()=>state,today,plusDay,startOfWeek,validDate,fmt,short,setWeek:d=>{weekStart=startOfWeek(d)},escape:e,notify,render,groupedJobs,dueBundles,jobCats,bundleLabel,getJob,getObj,planDueBundle,planDueVisit,commit,recordCompletion,scheduleNext,workerJobForm,detailJob,detailVisit,meters:()=>{page='meters';return meters();},meterDetail,uid,openMeter:(id)=>{meterObjectFilter=id;return meters();},openWorkerMeters,mf,compressPhoto});
+if(window.TeamChat)TeamChat.attach({app,modal,mf,state:()=>state,escape:e,uid,getJob,detailJob,compressPhoto});
 if(window.Cloud?.configured)app.hidden=true;
 render();
 if(window.Cloud?.configured){

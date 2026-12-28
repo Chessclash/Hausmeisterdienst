@@ -281,6 +281,76 @@ service cloud.firestore {
            (!resource.data.fixed && resource.data.status == 'Offen' && request.resource.data.status == 'Offen'))));
       allow delete: if admin();
     }
+    // v12 chat is independent of operational records. Even admins cannot read
+    // direct conversations in which they are not a participant.
+    match /chat_meta/access { allow get: if member(); }
+    match /chat_directory/team {
+      allow get: if member();
+      allow create, update: if admin() &&
+        request.resource.data.keys().hasOnly(['contacts','updatedAt']) &&
+        request.resource.data.keys().hasAll(['contacts','updatedAt']) &&
+        request.resource.data.contacts is list &&
+        request.resource.data.contacts.size() <= 300 &&
+        request.resource.data.updatedAt == request.time;
+    }
+    function chatAddress(mail) {
+      return mail is string && mail.size() <= 254 && mail == mail.lower() &&
+        mail.matches('[^/@]+@[^/@]+');
+    }
+    function chatRecipient(mail) {
+      let path = /databases/$(database)/documents/members/$(mail);
+      return chatAddress(mail) && exists(path) &&
+        get(path).data.role in ['admin','lead','member'];
+    }
+    function chatScope(d) {
+      return (d.kind == 'direct' && (d.from == email() || d.to == email())) ||
+        d.kind == 'announcement' ||
+        (d.kind == 'object' && (admin() || assigned(d.objectId)));
+    }
+    function chatLink(d) {
+      let jobDoc = 'jobs_' + d.jobId;
+      return d.jobId == '' ||
+        (d.kind == 'object' && d.jobId.matches('[A-Za-z0-9_-]{1,100}') &&
+         exists(/databases/$(database)/documents/records/$(jobDoc)) &&
+         get(/databases/$(database)/documents/records/$(jobDoc)).data.payload.objectId == d.objectId);
+    }
+    function chatValid(id,d) {
+      return d.keys().hasOnly(['id','kind','from','to','objectId','text','photos','jobId','urgent','revision','updatedBy','updatedEmail','updatedAt']) &&
+        d.keys().hasAll(['id','kind','from','to','objectId','text','photos','jobId','urgent','revision','updatedBy','updatedEmail','updatedAt']) &&
+        d.id == id && id.matches('[A-Za-z0-9_-]{1,100}') &&
+        d.from == email() && d.to is string && d.objectId is string &&
+        d.text is string && d.text.size() <= 3000 && photoList(d.photos) &&
+        d.photos.size() <= 1 && (d.text.size() > 0 || d.photos.size() > 0) &&
+        d.jobId is string && chatLink(d) && d.urgent is bool &&
+        d.revision == 1 && d.updatedBy == request.auth.uid &&
+        d.updatedEmail == email() && d.updatedAt == request.time &&
+        ((d.kind == 'direct' && d.to != email() && chatRecipient(d.to) &&
+           d.objectId == '' && d.jobId == '' && !d.urgent) ||
+         (d.kind == 'object' && d.to == '' && d.objectId.matches('[A-Za-z0-9_-]{1,100}') &&
+           workflowObject(d) && (admin() || assigned(d.objectId)) && !d.urgent) ||
+         (d.kind == 'announcement' && admin() && d.to == '' &&
+           d.objectId == '' && d.jobId == ''));
+    }
+    match /chat_messages/{id} {
+      allow get: if member() && (resource == null || chatScope(resource.data));
+      allow list: if member() && chatScope(resource.data);
+      allow create: if member() && chatValid(id,request.resource.data);
+      // Immutable chat history; senders cannot alter a recipient's receipt.
+      allow update, delete: if false;
+      match /reads/{mail} {
+        function message() {
+          return get(/databases/$(database)/documents/chat_messages/$(id)).data;
+        }
+        allow get: if member() && chatScope(message()) &&
+          (mail == email() || message().from == email());
+        allow list: if member() && chatScope(message()) && message().from == email();
+        allow create, update: if member() && chatScope(message()) && mail == email() &&
+          message().from != email() &&
+          request.resource.data.keys().hasOnly(['at']) &&
+          request.resource.data.keys().hasAll(['at']) && request.resource.data.at == request.time;
+        allow delete: if false;
+      }
+    }
     match /{document=**} { allow read, write: if false; }
   }
 }
