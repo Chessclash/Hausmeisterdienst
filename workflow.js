@@ -22,7 +22,7 @@ const button=(s,a,id='',type='secondary',extra='')=>'<button type="button" class
 const rowTitle=(title,sub='')=>'<div class="wf-heading"><h1>'+x(title)+'</h1>'+(sub?'<p>'+x(sub)+'</p>':'')+'</div>';
 const statusPill=s=>pill(stat(s),s==='Erledigt'||s==='Einsatzbereit'?'green':s==='Defekt'?'red':'');
 const objName=id=>api.getObj(id)?.name||id;
-const ownLegacy=j=>!j.assignee||[mail(),String(root.Cloud.memberName()||'').toLowerCase()].includes(String(j.assignee).trim().toLowerCase());
+const ownLegacy=j=>j.assignee===undefined||j.assignee===''||(typeof j.assignee==='string'&&j.assignee.toLowerCase()===mail());
 const workerJobs=()=>api.state().jobs.filter(ownLegacy);
 function normalizeGroup(g){return {...g,kind:'legacy',objectId:g.objectId,assignee:g.assignee||'',title:g.members.length>1?objName(g.objectId):g.title,categories:g.members.flatMap(api.jobCats),fixed:false};}
 function appointments(d){return [...api.groupedJobs(workerJobs().filter(j=>j.date===d)).map(normalizeGroup),...list('assignment').filter(j=>j.date===d).map(j=>({...j,kind:'assignment',categories:[]}))];}
