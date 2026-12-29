@@ -12,7 +12,7 @@ function extract(name){
  const m=rules.match(new RegExp('    function '+name+'\\(([^]*?)\\n    \\}'));
  assert.ok(m, name);return 'function '+name+'('+m[1]+'\n}';
 }
-const src=['dateValue','datePartsValid','dateString','periodDateString','mondayOf','nextMonthStart','periodMatches','exactTurnusWindow','ownLegacyJob'].map(extract).join('\n')
+const src=['dateValue','datePartsValid','dateString','validCalendarDate','periodDateString','mondayOf','nextMonthStart','fortnightAligned','periodMatches','exactTurnusWindow','ownLegacyJob'].map(extract).join('\n')
  .replace(/(\w+)\[([^:\[\]]+):([^\]]+)\]/g,'$1.slice($2,$3)')
  .replace(/(\w+) is string/g,"typeof $1 === 'string'")
  .replace(/frequency in (\[[^\]]+\])/g,'$1.includes(frequency)');
@@ -23,11 +23,13 @@ vm.runInContext(`
  Number.prototype.year=function(){return new Date(+this).getUTCFullYear()};
  Number.prototype.month=function(){return new Date(+this).getUTCMonth()+1};
  Number.prototype.day=function(){return new Date(+this).getUTCDate()};
+ Number.prototype.dayOfWeek=function(){return (new Date(+this).getUTCDay()+6)%7+1};
  Number.prototype.toMillis=function(){return +this};
  String.prototype.size=function(){return this.length};
  String.prototype.matches=function(p){return new RegExp('^(?:'+p+')$').test(this)};
  ${src}
- globalThis.check=(id,p,r)=>dateString(periodDateString(id))&&dateString(r.start)&&dateString(p.date)&&dateString(p.cycleStart)&&dateString(p.cycleDue)&&exactTurnusWindow(id,p,r);
+ globalThis.check=(id,p,r)=>exactTurnusWindow(id,p,r);
+ globalThis.calendarDate=validCalendarDate;
  globalThis.owner=a=>ownLegacyJob({payload:{get:(_k,fallback)=>a===undefined?fallback:a}});
  String.prototype.lower=function(){return this.toLowerCase()};
 `,ctx);
@@ -65,8 +67,20 @@ test('legacy write ownership is based on verified email rather than name',()=>{
 });
 test('turnus create paths reserve occurrence IDs and job updates always check ownership',()=>{
  const create=extract('mayCreate'),update=extract('mayUpdate');
- assert.match(create,/isTurnusJob\(d\) && \(right\('jobs'\) \|\| right\('plan'\)\) && ownTurnus\(d\)/);
- assert.match(create,/!isTurnusJob\(d\) && \(right\('plan'\)/);
+ assert.match(create,/isTurnusJob\(d\) \?\s*\(\(jobs \|\| plan\) && ownTurnus\(d\)\)/);
+ assert.match(create,/ownLegacyJob\(d\) && \(plan \|\|/);
+ assert.match(create,/assignedFor\(m, d.payload.objectId\)/);
  assert.match(update,/ownLegacyJob\(old\) && ownLegacyJob\(next\)/);
  assert.match(update,/right\('plan'\) && !isTurnusJob\(old\) && !isTurnusJob\(next\)/);
+});
+
+test('fast calendar validation agrees with a real Gregorian calendar across century and leap-year boundaries',()=>{
+ for(const y of [1,4,99,100,400,1900,1999,2000,2024,2026,2027,2028,2100,2400,9999]){
+  for(let m=0;m<=13;m++)for(let d=0;d<=32;d++){
+   const input=String(y).padStart(4,'0')+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+   const date=new Date(0);date.setUTCFullYear(y,m-1,d);date.setUTCHours(0,0,0,0);
+   assert.equal(ctx.calendarDate(input),date.getUTCFullYear()===y&&date.getUTCMonth()===m-1&&date.getUTCDate()===d,input);
+  }
+ }
+ for(const v of ['0000-02-29','2026-1-01','2026-01-1','2026-02-29','not a date','2026-01-01extra',null])assert.equal(ctx.calendarDate(v),false);
 });
