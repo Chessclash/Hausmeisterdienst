@@ -32,8 +32,7 @@ service cloud.firestore {
            (d.kind == 'meters' && p.name is string && p.date is string && (p.value is int || p.value is float) && photoList(p.photos)) ||
            (d.kind in ['objects','materials','employees'] && p.name is string))));
     }
-    function validRecord(recordId) {
-      let d = request.resource.data;
+    function validRecordData(d, recordId) {
       return d.keys().hasOnly(['kind','id','revision','payload','updatedBy','updatedEmail','updatedAt']) &&
         d.keys().hasAll(['kind','id','revision','payload','updatedBy','updatedEmail','updatedAt']) &&
         d.kind is string && knownKind(d.kind) && d.id is string &&
@@ -43,14 +42,15 @@ service cloud.firestore {
         d.revision is int && d.revision > 0 && validPayload(d) &&
         d.updatedBy == request.auth.uid && d.updatedEmail == email() && d.updatedAt == request.time;
     }
+    function validRecord(recordId) { return validRecordData(request.resource.data, recordId); }
     function membership() { return get(ownMember()).data; }
-    function assigned(id) {
-      let m = membership();
+    function assignedFor(m, id) {
       let temporary = m.get('temporary', {});
       return id is string && id.size() > 0 &&
         (id in m.get('objectIds', []) ||
          (id in temporary && temporary[id] is timestamp && request.time < temporary[id]));
     }
+    function assigned(id) { return assignedFor(membership(), id); }
     function right(name) { return membership().get('permissions', {}).get(name, false) == true; }
     function scoped(d) {
       return (d.kind == 'objects' && assigned(d.id)) ||
@@ -99,6 +99,10 @@ service cloud.firestore {
     function dateString(v) {
       return v is string && v.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}') && datePartsValid(v);
     }
+    // Parse each calendar date once; invalid values must fail closed.
+    function validCalendarDate(v) {
+      return v is string && v.matches('([0-9]{4}-((0[13578]|1[02])-(0[1-9]|[12][0-9]|3[01])|(0[469]|11)-(0[1-9]|[12][0-9]|30)|02-(0[1-9]|1[0-9]|2[0-8]))|([0-9]{2}(0[48]|[2468][048]|[13579][26])|(0[48]|[2468][048]|[13579][26])00)-02-29)') && v[0:4] != '0000';
+    }
     function periodDateString(id) {
       let key = id[id.size()-10:id.size()-2];
       return key[0:4] + '-' + key[4:6] + '-' + key[6:8];
@@ -112,28 +116,30 @@ service cloud.firestore {
     function nextMonthStart(t) {
       return timestamp.date(t.month() == 12 ? t.year()+1 : t.year(), t.month() == 12 ? 1 : t.month()+1, 1);
     }
-    function periodMatches(period, first, end, frequency) {
-      let monday = mondayOf(first);
-      let delta = period.toMillis() - monday.toMillis();
-      return (frequency == 'Täglich' && period >= first && end == period) ||
-        (frequency in ['1x wöchentlich','2x wöchentlich','3x wöchentlich'] &&
-          delta >= 0 && delta % 604800000 == 0 && end == period + duration.value(6, 'd')) ||
-        (frequency == 'Alle 14 Tage' && delta >= 0 && delta % 1209600000 == 0 &&
-          end == period + duration.value(13, 'd')) ||
-        (frequency == '1x monatlich' && period.day() == 1 &&
-          period >= timestamp.date(first.year(), first.month(), 1) &&
-          end == nextMonthStart(period) - duration.value(1, 'd')) ||
-        (frequency == '1x jährlich' && period.month() == 1 && period.day() == 1 &&
-          period.year() >= first.year() && end == timestamp.date(period.year(), 12, 31));
+    function fortnightAligned(period, first) {
+      let delta = period.toMillis() - first.toMillis() + (first.dayOfWeek() - 1) * 86400000;
+      return delta >= 0 && delta % 1209600000 == 0;
+    }
+    function periodMatches(periodText, firstText, endText, frequency) {
+      let period = dateValue(periodText);
+      let end = dateValue(endText);
+      return endText >= firstText && (frequency == 'Täglich' ? end == period :
+        frequency in ['1x wöchentlich','2x wöchentlich','3x wöchentlich'] ?
+          (period.dayOfWeek() == 1 && end == period + duration.value(6, 'd')) :
+        frequency == 'Alle 14 Tage' ?
+          (fortnightAligned(period, dateValue(firstText)) && end == period + duration.value(13, 'd')) :
+        frequency == '1x monatlich' ?
+          (period.day() == 1 && end == nextMonthStart(period) - duration.value(1, 'd')) :
+        frequency == '1x jährlich' && period.month() == 1 && period.day() == 1 &&
+          end == timestamp.date(period.year(), 12, 31));
     }
     function exactTurnusWindow(id, p, rule) {
-      let period = dateValue(periodDateString(id));
-      let first = dateValue(rule.start);
-      let start = dateValue(p.cycleStart);
-      let end = dateValue(p.cycleDue);
-      let chosen = dateValue(p.date);
-      return start == (period < first ? first : period) && chosen >= start && chosen <= end &&
-        periodMatches(period, first, end, rule.frequency);
+      let periodText = periodDateString(id);
+      let start = periodText < rule.start ? rule.start : periodText;
+      return validCalendarDate(periodText) && validCalendarDate(rule.start) &&
+        validCalendarDate(p.cycleDue) && validCalendarDate(p.date) &&
+        p.cycleStart == start && p.date >= start && p.date <= p.cycleDue &&
+        periodMatches(periodText, rule.start, p.cycleDue, rule.frequency);
     }
     // Existing unassigned jobs remain a shared object task. A named assignment
     // is editable only using the unique verified email, not a display name.
@@ -151,8 +157,10 @@ service cloud.firestore {
       let p = d.payload;
       let objectDoc = 'objects_' + p.objectId;
       let objectPath = /databases/$(database)/documents/records/$(objectDoc);
-      let rules = get(objectPath).data.payload.get('turnus', []);
+      let object = get(objectPath).data.payload;
+      let rules = object.get('turnus', []);
       let i = p.get('ruleIndex', -1);
+      let rule = rules[i];
       return d.kind == 'jobs' && p.assignee == email() && p.status == 'Offen' &&
         p.keys().hasOnly(['id','title','date','city','address','postal','objectId','categories','priority','status','repeat','note','assignee','checklist','photos','nextId','previousId','lat','lon','cycleStart','cycleDue','completedOn','completedBy','visitGroup','ruleIndex']) &&
         p.get('completedOn','') == '' && p.get('completedBy','') == '' &&
@@ -162,13 +170,11 @@ service cloud.firestore {
         p.photos.size() == 0 && p.checklist is list && p.checklist.size() == 0 &&
         p.note == '' && p.priority == 'Normal' &&
         i is int && i >= 0 && i < rules.size() &&
-        rules[i].id is string && rules[i].id.matches('[A-Za-z0-9_-]{1,60}') &&
-        rules[i].category == p.categories[0] &&
-        d.id.matches('turnus_' + rules[i].id + '_[0-9]{8}_' + (rules[i].frequency == '3x wöchentlich' ? '[1-3]' : rules[i].frequency == '2x wöchentlich' ? '[12]' : '1')) &&
-        dateString(periodDateString(d.id)) && dateString(rules[i].start) &&
-        dateString(p.date) && dateString(p.cycleStart) && dateString(p.cycleDue) &&
-        exactTurnusWindow(d.id, p, rules[i]) &&
-        p.title == get(objectPath).data.payload.name + ' – ' + rules[i].category;
+        rule.id is string && rule.id.matches('[A-Za-z0-9_-]{1,60}') &&
+        rule.category == p.categories[0] &&
+        d.id.matches('turnus_' + rule.id + '_[0-9]{8}_' + (rule.frequency == '3x wöchentlich' ? '[1-3]' : rule.frequency == '2x wöchentlich' ? '[12]' : '1')) &&
+        exactTurnusWindow(d.id, p, rule) &&
+        p.title == object.name + ' – ' + rule.category;
     }
     function ownTurnusMove(old, next) {
       let p = old.payload;
@@ -180,12 +186,16 @@ service cloud.firestore {
         n.diff(p).affectedKeys().hasOnly(['date','visitGroup']);
     }
     function mayCreate(d) {
-      return scoped(d) &&
-        ((d.kind == 'jobs' && ownLegacyJob(d) &&
-          ((isTurnusJob(d) && (right('jobs') || right('plan')) && ownTurnus(d)) ||
-           (!isTurnusJob(d) && (right('plan') || (right('damage') && damage(d)) ||
-            (right('jobs') && d.payload.get('previousId','') != '' && followup(d)))))) ||
-         (d.kind == 'meters' && right('meters')));
+      let m = membership();
+      let permissions = m.get('permissions', {});
+      let jobs = permissions.get('jobs', false) == true;
+      let plan = permissions.get('plan', false) == true;
+      return assignedFor(m, d.payload.objectId) &&
+        ((d.kind == 'jobs' && (isTurnusJob(d) ?
+          ((jobs || plan) && ownTurnus(d)) :
+          (ownLegacyJob(d) && (plan || (permissions.get('damage', false) == true && damage(d)) ||
+            (jobs && d.payload.get('previousId','') != '' && followup(d)))))) ||
+         (d.kind == 'meters' && permissions.get('meters', false) == true));
     }
     function mayUpdate(old, next) {
       return scoped(old) && scoped(next) &&
@@ -212,7 +222,7 @@ service cloud.firestore {
       allow list: if member() && (admin() || scoped(resource.data));
       allow create: if member() && validRecord(recordId) &&
         request.resource.data.revision == 1 &&
-        (admin() || mayCreate(request.resource.data));
+        (membership().role == 'admin' || mayCreate(request.resource.data));
       allow update: if member() && validRecord(recordId) &&
         request.resource.data.kind == resource.data.kind &&
         request.resource.data.id == resource.data.id &&
