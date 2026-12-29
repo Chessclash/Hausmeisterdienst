@@ -59,3 +59,8 @@ test('new chat navigation uses existing authorized cloud transport without dupli
  assert.match(cloud,/chatReady&&!(?:\(role!=='admin'&&workflowReady\))/);assert.match(cloud,/function openChat\(\).*chatReady\|\|!connected\|\|!current/);assert.match(cloud,/refreshChatBadge/);assert.match(cloud,/arrivals.reduce.+timestamps.filter\(ts=>ts>chatSeen\)/);
  assert.match(extra,/openNew:\(date,oid,category\).*form\(date,oid,null,category\)/);assert.match(extra,/\[EXTRA,NOTE\].includes\(preset\)/);
 });
+test('new login of same employee resets profile to the plan and keeps saved language',()=>{
+ const f=fixture();f.click('tab','profile');assert.match(f.app.innerHTML,/<h1>Profil<\/h1>/);
+ f.click('lang','en');assert.match(f.app.innerHTML,/<h1>Profile<\/h1>/);
+ f.W.resetSession();f.W.renderEmployee();assert.match(f.app.innerHTML,/My workday/);assert.match(f.app.innerHTML,/data-id="today" aria-current="page"/);
+});

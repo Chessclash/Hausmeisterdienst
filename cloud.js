@@ -70,15 +70,15 @@ function showNoAccess(){gate('Noch kein Unternehmenszugang','<p>'+esc(current?.e
 const roleLabel=r=>({admin:'Administrator',lead:'Teamleitung',member:'Mitarbeitende'}[r]||'Kein Zugang');
 const rightNames={jobs:'Aufträge bearbeiten und erledigen',meters:'Zählerstände erfassen und bearbeiten',damage:'Schadensmeldungen erstellen und bearbeiten',plan:'Aufträge anlegen, bearbeiten und Einsätze planen'};
 const defaults=r=>({jobs:true,meters:true,damage:true,plan:r==='lead'});
-let access={objectIds:[],temporary:{},permissions:{}}, scopeStamp=0, scopeKey='', expiryTimer=null, querySpecs=[];
+let access={objectIds:[],temporary:{},permissions:{}}, scopeStamp=0, scopeKey='', expiryTimer=null, querySpecs=[],recordsReady=false;
 const validId=id=>typeof id==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(id);
 function normalizeAccess(data){const temporary={};for(const [id,t] of Object.entries(data?.temporary||{}))if(validId(id)&&typeof t?.toMillis==='function')temporary[id]=t.toMillis();return {role:data?.role||'',name:String(data?.name||''),objectIds:[...new Set((Array.isArray(data?.objectIds)?data.objectIds:[]).filter(validId))].sort(),temporary,permissions:Object.fromEntries(Object.keys(rightNames).map(k=>[k,data?.permissions?.[k]===true]))};}
 function activeIds(a=access,now=Date.now()){return [...new Set([...a.objectIds,...Object.keys(a.temporary).filter(id=>a.temporary[id]>now)])].sort()}
 function allowed(id){return role==='admin'||activeIds().includes(id)}
 function can(k){return !configured||role==='admin'||access.permissions[k]===true}
-function stopRecords(){root.TeamChat?.reset?.();for(const unsub of chatBG)unsub();chatBG=[];chatContacts=[];chatBadge=0;chatReady=false;draining=false;stopWorkflow();if(recordStop)recordStop();recordStop=null;clearTimeout(expiryTimer);expiryTimer=null;scopeStamp++;querySpecs=[];connected=false;remote=new Map();base=new Map();versions=new Map();pending=false;deferred=false;failure=null;by('cloud-busy').hidden=true;if(by('modal'))by('modal').inert=false;}
+function stopRecords(){root.TeamChat?.reset?.();for(const unsub of chatBG)unsub();chatBG=[];chatContacts=[];chatBadge=0;chatReady=false;draining=false;stopWorkflow();if(recordStop)recordStop();recordStop=null;clearTimeout(expiryTimer);expiryTimer=null;scopeStamp++;querySpecs=[];recordsReady=false;connected=false;remote=new Map();base=new Map();versions=new Map();pending=false;deferred=false;failure=null;by('cloud-busy').hidden=true;if(by('modal'))by('modal').inert=false;}
 function stop(){clearTimeout(offlineTimer);if(memberStop)memberStop();memberStop=null;stopRecords();role='';scopeKey='';access={objectIds:[],temporary:{},permissions:{}};}
-function clearShared(){const m=by('modal');if(m?.open)m.close();if(m)m.innerHTML='';adapter.clear();by('app').hidden=true;by('app').inert=true;}
+function clearShared(){const m=by('modal');if(m?.open)m.close();if(m)m.innerHTML='';by('app').hidden=true;by('app').inert=true;adapter.clear();}
 function queries(ids){const col=F.collection(db,'records');if(role==='admin')return [col];const q=(kind,field,id)=>F.query(col,F.where('kind','==',kind),F.where(field,'==',id));return [q('company','id','profile'),...ids.flatMap(id=>[q('objects','id',id),q('jobs','payload.objectId',id),q('meters','payload.objectId',id)])];}
 const combine=maps=>new Map(maps.flatMap(m=>[...m]));
 const rows=s=>new Map(s.docs.map(d=>[d.id,d.data()]));
@@ -88,14 +88,14 @@ function switchScope(a,g,force=false){
  if(!force&&sig===scopeKey&&recordStop)return;
  scopeKey=sig;stopRecords();if(queue?.entries.length)queueHold=true;role=a.role;access=a;clearShared();
  if(!['admin','lead','member'].includes(role)){showNoAccess();return}
- gate('Objektfreigaben laden','<p>Es werden nur die freigegebenen Objekte und Daten geladen …</p>');
+ gate(role==='admin'?'Objektfreigaben laden':'Arbeitsbereich wird geladen','<p>Es werden nur die freigegebenen Objekte und Daten geladen …</p>');
  const sc=scopeStamp, specs=queries(ids);querySpecs=specs;
  const maps=Array(specs.length).fill(null),stops=[];
  recordStop=()=>stops.forEach(fn=>fn());
  for(let i=0;i<specs.length;i++)stops.push(F.onSnapshot(specs[i],{includeMetadataChanges:true},snap=>{
   if(g!==generation||sc!==scopeStamp||snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;
   maps[i]=rows(snap);if(maps.some(m=>m===null))return;
-  remote=combine(maps);if(pending||failure||(queue?.entries.length&&connected&&!queueHold))return;
+  remote=combine(maps);recordsReady=true;if(pending||failure||(queue?.entries.length&&connected&&!queueHold))return;
   if(connected&&(adapter.isEditing()||by('modal')?.open)){deferred=true;decorate();return}
   applyRemote(remote);
  },err=>{if(g===generation&&sc===scopeStamp){if(stable(activeIds())!==stable(ids))switchScope(access,g,true);else blockError(err)}}));
@@ -104,7 +104,7 @@ function switchScope(a,g,force=false){
  if(Number.isFinite(expiry))expiryTimer=setTimeout(()=>navigator.onLine?switchScope(access,g,true):offlineGate(),Math.min(2147483647,Math.max(1,expiry-Date.now()+30)));
 }
 async function refreshUser(u){
- const g=++generation;stop();current=u;queue=O?.empty();queueReady=false;queueKey='';queueHold=false;queueIssue='';offlineEnabled=false;verifiedAt=0;clearShared();
+ const g=++generation;if(!u||u.uid!==current?.uid)root.Workflow?.resetSession?.();stop();current=u;queue=O?.empty();queueReady=false;queueKey='';queueHold=false;queueIssue='';offlineEnabled=false;verifiedAt=0;clearShared();
  if(!u){showAuth();return}if(!u.emailVerified){showVerify(u);return}
  gate('Unternehmenszugang prüfen','<p>Verbindung zu Firebase wird hergestellt …</p>');
  try{
@@ -116,7 +116,10 @@ async function refreshUser(u){
  }catch(err){if(g===generation)blockError(err)}
 }
 function applyRemote(rows){try{
- const prefs=adapter.prefs();const s=adapter.normalize({...parseRecords(rows),prefs});versions=new Map(rows);base=flatten(s);remote=rows;connected=true;deferred=false;mode='app';by('cloud-gate').hidden=true;by('app').hidden=false;by('app').inert=false;adapter.set(s);decorate();scheduleDrain();
+ // A worker must never enter the legacy administration shell while the scoped workflow is loading.
+ if(role!=='admin'&&!workflowReady)return;
+ if(role!=='admin'&&!root.Workflow){blockError(Error('Mitarbeiteransicht konnte nicht geladen werden. Bitte App erneut öffnen.'));return;}
+ const prefs=adapter.prefs();const s=adapter.normalize({...parseRecords(rows),prefs});versions=new Map(rows);base=flatten(s);remote=rows;connected=true;deferred=false;mode='app';adapter.set(s);decorate();by('cloud-gate').hidden=true;by('app').hidden=false;by('app').inert=false;scheduleDrain();
  }catch(err){blockError(err)}}
 function blockError(err){stopRecords();clearShared();gate('Cloud nicht verfügbar','<p>'+esc(errorText(err))+'</p><div class="stack"><button class="btn primary" id="cloud-retry">Erneut versuchen</button><button class="btn" id="cloud-signout">Abmelden</button></div>');by('cloud-retry').onclick=()=>refreshUser(auth.currentUser);by('cloud-signout').onclick=logout}
 function decorate(){
@@ -161,8 +164,13 @@ function write(s){
 // v10 workflow records live separately so older app versions cannot overwrite them.
 let extraReady=false,workflowReady=false,workflowRows=new Map(),workflowStops=[],workflowPending=false,workflowState='inactive';
 function stopWorkflow(){for(const fn of workflowStops)fn();workflowStops=[];extraReady=false;workflowReady=false;workflowRows=new Map();workflowPending=false;workflowState='inactive';}
-function workflowRefresh(){if(connected)adapter.refresh?.();scheduleDrain();}
+function workflowRefresh(){
+ if(connected)adapter.refresh?.();
+ else if(role!=='admin'&&recordsReady&&workflowReady)applyRemote(remote);
+ scheduleDrain();
+}
 async function startWorkflow(ids,g,sc){
+ workflowState='loading';
  try{
   await F.getDocFromServer(F.doc(db,'workflow_meta','access'));
   let extra=false;try{await F.getDocFromServer(F.doc(db,'workflow_meta','extra'));extra=true;}catch{}
@@ -180,8 +188,8 @@ async function startWorkflow(ids,g,sc){
    if(g!==generation||sc!==scopeStamp||snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;
    maps[i]=rows(snap);if(maps.some(m=>m===null))return;
    if(!workflowReady||!queue?.entries.length||queueHold)workflowRows=combine(maps);extraReady=extra;workflowReady=true;workflowState='ready';workflowRefresh();
-  },err=>{if(g===generation&&sc===scopeStamp){stopWorkflow();workflowState='error';workflowRefresh();adapter.notify(errorText(err));}})));
- }catch(err){if(g===generation&&sc===scopeStamp){workflowState=err?.code==='permission-denied'?'rules':'error';workflowRefresh();}}
+  },err=>{if(g===generation&&sc===scopeStamp){if(role!=='admin'){blockError(err);return;}stopWorkflow();workflowState='error';workflowRefresh();adapter.notify(errorText(err));}})));
+ }catch(err){if(g===generation&&sc===scopeStamp){if(role!=='admin'){blockError(err);return;}workflowState=err?.code==='permission-denied'?'rules':'error';workflowRefresh();}}
 }
 async function workflowMembers(){
  if(role!=='admin'||!workflowReady)throw Error('Keine Administratorfreigabe.');
