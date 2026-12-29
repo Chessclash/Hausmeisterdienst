@@ -152,3 +152,37 @@ test('direct meter shortcut from employee calendar and appointment detail uses o
  f.click('assignment-detail','task1');assert.match(f.api.dialog.foot,/data-wf="calendar-meter" data-id="A"/);
  f.records[0].status='Erledigt';f.W.renderEmployee();assert.match(f.app.innerHTML,/data-wf="calendar-meter" data-id="A"/);
 });
+test('quick actions put completion and meters first, move stays direct and removal is in More; notes follow the visit',()=>{
+ const f=fixture();f.records.push(normalVisit(f));f.W.renderEmployee();const h=f.app.innerHTML;
+ assert.match(h,/visit-primary-actions[^]*?data-wf="assign-status"[^]*?data-status="Erledigt"[^]*?data-wf="calendar-meter"/);
+ assert.match(h,/visit-secondary-actions[^]*?data-wf="appointment-date"[^]*?<details class="visit-more">[^]*?Weitere Aktionen[^]*?data-wf="appointment-remove"/);
+ assert.ok(h.indexOf('wf-day-list')<h.indexOf('data-wf="day-note"'));assert.match(h,/1 Einsatz</);
+ f.click('lang','en');assert.match(f.app.innerHTML,/Mark done/);assert.match(f.app.innerHTML,/More actions/);
+ f.click('lang','ary');assert.match(f.app.innerHTML,/dir="rtl"/);assert.match(f.app.innerHTML,/سالي الخدمة/);
+});
+test('employee completes own normal visit and assigned job directly with current revision; cannot complete twice or a fixed unscheduled job',async()=>{
+ const f=fixture();f.records.push(normalVisit(f),f.record({date:'2026-12-28',fixed:true}),f.record({id:'unplanned'}));
+ f.W.renderEmployee();f.click('assign-status','visit_A',{status:'Erledigt'});await wait();
+ assert.equal(f.writes[0].r.status,'Erledigt');assert.equal(f.writes[0].rev,1);
+ f.click('assign-status','visit_A',{status:'Erledigt'});await wait();assert.equal(f.writes.length,1);
+ f.click('assign-status','task1',{status:'Erledigt'});await wait();assert.equal(f.writes[1].r.status,'Erledigt');assert.equal(f.writes[1].r.fixed,true);
+ f.click('assign-status','unplanned',{status:'Erledigt'});await wait();assert.equal(f.writes.length,2);
+ assert.doesNotMatch(f.app.innerHTML,/data-wf="assign-status"/);assert.match(f.app.innerHTML,/data-wf="calendar-meter"/);
+});
+test('completion is denied for other employees, revoked objects and users without job rights; admin can complete assigned team work',async()=>{
+ for(const data of [{assignee:'other@example.test'},{objectId:'C'}]){
+  const f=fixture();f.records.push(normalVisit(f,data));f.W.renderEmployee();f.click('assign-status','visit_A',{status:'Erledigt'});await wait();assert.equal(f.writes.length,0);
+ }
+ const f=fixture(false,{canJobs:false});f.records.push(normalVisit(f));f.jobs.push(turnusJob());f.W.renderEmployee();assert.doesNotMatch(f.app.innerHTML,/data-wf="assign-status"|legacy-quick-complete/);
+ f.click('assign-status','visit_A',{status:'Erledigt'});f.click('legacy-quick-complete',f.jobs[0].id);await wait();assert.equal(f.writes.length,0);assert.equal(f.jobs[0].status,'Offen');
+ const a=fixture(true,{canJobs:false});a.records.push(normalVisit(a,{assignee:'other@example.test'}));await a.W.adminComplete('visit_A');assert.equal(a.writes[0].r.status,'Erledigt');assert.equal(a.writes[0].r.assignee,'other@example.test');
+});
+test('quick completion handles all bundled services once; an open checklist opens review without silently completing anything',()=>{
+ const f=fixture();const completed=[],next=[],commits=[];f.api.recordCompletion=(m,prior)=>completed.push([m.id,prior]);f.api.scheduleNext=m=>next.push(m.id);f.api.commit=m=>commits.push(m);
+ f.jobs.push(turnusJob(),turnusJob({id:'turnus_rule2_20261228_1',categories:['Grünfläche'],checklist:[{text:'Müllplatz prüfen',done:false}]}));
+ f.W.renderEmployee();assert.match(f.app.innerHTML,/legacy-quick-complete/);
+ const id=f.jobs[0].id;f.click('legacy-quick-complete',id);assert.match(f.api.dialog.body,/offenen Checklistenpunkte/);assert.match(f.api.dialog.body,/Müllplatz prüfen/);assert.equal(commits.length,0);assert.ok(f.jobs.every(j=>j.status==='Offen'));
+ f.jobs[1].checklist[0].done=true;f.click('legacy-quick-complete',id);
+ assert.ok(f.jobs.every(j=>j.status==='Erledigt'));assert.equal(completed.length,2);assert.equal(next.length,2);assert.equal(commits.length,1);
+ f.click('legacy-quick-complete',id);assert.equal(commits.length,1);assert.equal(next.length,2);
+});

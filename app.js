@@ -353,7 +353,24 @@ function plannerTile(r){
  if(r.type==='extra')return window.Extra?.calendarCard?.(r)||'';
  const object=getObj(r.objectId),visit=r.type==='visit',assignment=r.type==='assignment',done=r.status==='Erledigt',title=object?.name||r.title;
  const action=visit?'planner-visit-detail':assignment?'planner-assignment-detail':r.type==='visit-group'?'detail-visit':'detail-job',edit=visit?'planner-visit-move':assignment?'planner-assignment-edit':r.type==='visit-group'?'week-move-group':'week-move-job';
- return '<article class="planner-tile '+(done?'week-done':r.overdue?'week-urgent':'')+'" '+(!done&&!visit&&!(assignment&&r.fixed)?'data-drag-type="'+r.type+'" data-drag-id="'+e(r.id)+'"':'')+'><div class="planner-tile-top"><button class="week-tile-title" data-action="'+action+'" data-id="'+e(r.id)+'">'+e(title)+'</button>'+(!done&&!visit&&!(assignment&&r.fixed)?'<span class="drag-handle" aria-label="Verschieben">⠿</span>':'')+'</div><div class="planner-services">'+e((assignment||r.title!==title&&r.members?.length===1?r.title+' · ':'')+r.services)+'</div><div class="planner-person">'+e(staffName(r.assignee))+'</div><div class="planner-tile-meta">'+badge(r.status,statusClass(r.status))+(assignment&&r.fixed?badge('🔒 Festtermin'):'')+(r.overdue?badge('Überfällig','overdue'):'')+calendarMeterButton(r.objectId,r.date)+(!done&&(!visit||r.status==='Offen')?btn(visit?'Verschieben':assignment?'Bearbeiten':'Verschieben',''+edit,'small','data-id="'+e(r.id)+'"'):'')+(!visit&&!assignment&&canRemoveCalendarGroup(r)?btn('Entfernen','calendar-remove','small','data-id="'+e(r.id)+'"'):'')+'</div></article>';
+ const attrs='data-id="'+e(r.id)+'"',primary=(!done&&r.date&&adminCalendarAccess()?btn('✓ Erledigt','planner-complete','small calendar-complete-action',attrs+' data-type="'+e(r.type)+'" aria-label="Einsatz als erledigt markieren"'):'')+calendarMeterButton(r.objectId,r.date);
+ const move=!done&&(!visit||r.status==='Offen')?btn(!r.date?'Einplanen':assignment?'Bearbeiten':'Verschieben',edit,'small',attrs):'';
+ const remove=!done&&(visit||assignment?window.Workflow?.adminCanRemove?.(r.id):canRemoveCalendarGroup(r))?btn('Aus Kalender entfernen',visit||assignment?'planner-appointment-remove':'calendar-remove','small',attrs):'';
+ const more=!done?btn('Details öffnen',action,'small',attrs)+remove:'';
+ const actions=(primary?'<div class="visit-primary-actions">'+primary+'</div>':'')+((move||more)?'<div class="visit-secondary-actions">'+move+(more?'<details class="visit-more"><summary>Weitere Aktionen</summary><div class="visit-more-body">'+more+'</div></details>':'')+'</div>':'');
+ return '<article class="planner-tile '+(done?'week-done':r.overdue?'week-urgent':'')+'" '+(!done&&!visit&&!(assignment&&r.fixed)?'data-drag-type="'+r.type+'" data-drag-id="'+e(r.id)+'"':'')+'><div class="planner-tile-top"><button class="week-tile-title" data-action="'+action+'" data-id="'+e(r.id)+'">'+e(title)+'</button>'+(!done&&!visit&&!(assignment&&r.fixed)?'<span class="drag-handle" aria-label="Verschieben">⠿</span>':'')+'</div><div class="planner-services">'+e((assignment||r.title!==title&&r.members?.length===1?r.title+' · ':'')+r.services)+'</div><div class="planner-person">'+e(staffName(r.assignee))+'</div><div class="planner-tile-meta">'+badge(r.status,statusClass(r.status))+(assignment&&r.fixed?badge('🔒 Festtermin'):'')+(r.overdue?badge('Überfällig','overdue'):'')+'</div><div class="planner-visit-actions">'+actions+'</div></article>';
+}
+function plannerComplete(id,type,reviewed=false){
+ if(!adminCalendarAccess())return;
+ if(type==='assignment'||type==='visit'){window.Workflow?.adminComplete?.(id);return;}
+ if(!['job','visit-group'].includes(type))return;
+ const g=getVisitGroup(id);if(!g?.date)return;
+ const pending=g.members.filter(t=>t.status!=='Erledigt');if(!pending.length)return;
+ if(!reviewed&&pending.some(t=>t.checklist?.some(c=>!c.done))){
+  mf(g.title,'<p>Bitte zuerst die offenen Checklistenpunkte prüfen.</p>'+pending.filter(t=>t.checklist?.some(c=>!c.done)).map(t=>'<div class="visit-detail-row"><div><strong>'+e(jobCats(t).join(' · '))+'</strong>'+t.checklist.filter(c=>!c.done).map(c=>'<p>○ '+e(c.text)+'</p>').join('')+'</div>'+btn('Details','detail-job','small','data-id="'+e(t.id)+'"')+'</div>').join(''),btn('Abbrechen','close-modal')+btn('Alle Leistungen abschließen','planner-complete-confirm','primary','data-id="'+e(id)+'" data-type="'+e(type)+'"'));return;
+ }
+ for(const t of pending){const previous=t.status;t.status='Erledigt';recordCompletion(t,previous);scheduleNext(t);}
+ modal.close();commit('Einsatz erledigt.');
 }
 function calendarDayRows(rows){return rows.length?'<div class="planner-day-rows">'+(window.Workflow?.orderAdminRows?.(rows)||rows).map(plannerTile).join('')+'</div>':'<p class="sub planner-empty">Keine Einsätze geplant.</p>'}
 function adminDayAgenda(rows){
@@ -975,6 +992,8 @@ document.addEventListener('click',ev=>{
  case 'planner-assignment-detail':Workflow.adminDetail?.(id);break;
  case 'planner-visit-move':Workflow.adminVisitMove?.(id);break;
  case 'planner-visit-detail':Workflow.adminVisitDetail?.(id);break;
+ case 'planner-complete':case 'planner-complete-confirm':plannerComplete(id,b.dataset.type,a==='planner-complete-confirm');break;
+ case 'planner-appointment-remove':if(adminCalendarAccess())Workflow.adminRemove?.(id);break;
  case 'calendar-meters':openCalendarMeters(b.dataset.object,b.dataset.date);break;
  case 'meter-return':returnFromMeters();break;
  case 'worker-meter-back':openWorkerMeters(b.dataset.object);break;

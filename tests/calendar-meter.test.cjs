@@ -60,11 +60,28 @@ test('employee meter view has correctly encoded scoped PDF, manual and scan cont
  const prior=form;ctx.openWorkerMeters('B');assert.equal(form,prior);
 });
 test('admin direct shortcut is attached to planned object, including finished visits, but never a free order without object',()=>{
- const ctx=vm.createContext({getObj:id=>id==='A'?{name:'Objekt A'}:null,e:s=>String(s??''),btn:(l,a,c,attrs)=>'<button data-action="'+a+'" '+attrs+'>'+l+'</button>',badge:s=>s,staffName:()=> 'Max',statusClass:()=>'',canRemoveCalendarGroup:()=>false});
+ const ctx=vm.createContext({window:{},adminCalendarAccess:()=>true,getObj:id=>id==='A'?{name:'Objekt A'}:null,e:s=>String(s??''),btn:(l,a,c,attrs)=>'<button data-action="'+a+'" '+attrs+'>'+l+'</button>',badge:s=>s,staffName:()=> 'Max',statusClass:()=>'',canRemoveCalendarGroup:()=>false});
  vm.runInContext(app.slice(app.indexOf('function calendarMeterButton('),app.indexOf('function calendarDayRows(')),ctx);
  for(const type of ['job','visit-group','assignment','visit'])for(const status of ['Offen','Erledigt']){
  const html=ctx.plannerTile({type,id:'J',objectId:'A',date:'2027-01-03',status,title:'Reinigung',services:'Reinigung',assignee:'max@example.test'});
  assert.match(html,/data-action="calendar-meters" data-object="A" data-date="2027-01-03"/);
  }
  assert.doesNotMatch(ctx.plannerTile({type:'job',id:'J',objectId:'',date:'2027-01-03',status:'Offen',title:'Freier Auftrag',services:'Sonstiges'}),/calendar-meters/);
+});
+test('admin quick actions put completion beside meters; protected removal is in More and completed entries keep meter access',()=>{
+ const ctx=vm.createContext({window:{Workflow:{adminCanRemove:()=>true}},adminCalendarAccess:()=>true,getObj:()=>({name:'Objekt A'}),e:s=>String(s??''),btn:(l,a,c,attrs)=>'<button data-action="'+a+'" '+attrs+'>'+l+'</button>',badge:s=>s,staffName:()=> 'Max',statusClass:()=>'',canRemoveCalendarGroup:()=>true});
+ vm.runInContext(app.slice(app.indexOf('function calendarMeterButton('),app.indexOf('function calendarDayRows(')),ctx);
+ const r={type:'visit',id:'V',objectId:'A',date:'2026-12-29',status:'Offen',title:'Objektbesuch',services:'Objektbesuch'};
+ const h=ctx.plannerTile(r);assert.match(h,/visit-primary-actions[^]*?data-action="planner-complete"[^]*?data-action="calendar-meters"/);assert.match(h,/visit-secondary-actions[^]*?planner-visit-move[^]*?<details class="visit-more">[^]*?planner-appointment-remove/);
+ assert.doesNotMatch(ctx.plannerTile({...r,status:'Erledigt'}),/planner-complete|planner-appointment-remove|planner-visit-move/);assert.match(ctx.plannerTile({...r,status:'Erledigt'}),/calendar-meters/);
+ assert.doesNotMatch(ctx.plannerTile({...r,date:''}),/planner-complete/);
+});
+test('admin completion reviews outstanding checklist, completes grouped records only once, delegates workflow, rejects nonadmin',()=>{
+ let admin=true,dialog,commits=0;const completed=[],next=[],delegated=[],members=[{id:'J',status:'Offen',checklist:[]},{id:'K',status:'Offen',checklist:[{text:'Kontrolle',done:false}]}],group={date:'2026-12-29',title:'Objekt A',members};
+ const ctx=vm.createContext({window:{Workflow:{adminComplete:id=>delegated.push(id)}},adminCalendarAccess:()=>admin,getVisitGroup:id=>id==='J'?group:null,recordCompletion:t=>completed.push(t.id),scheduleNext:t=>next.push(t.id),commit:()=>commits++,modal:{close(){}},mf:(title,body,foot)=>{dialog={title,body,foot}},e:s=>String(s??''),jobCats:()=>['Reinigung'],btn:(l,a,c,attrs)=>'<button data-action="'+a+'" '+attrs+'>'+l+'</button>'});
+ vm.runInContext(app.slice(app.indexOf('function plannerComplete('),app.indexOf('function calendarDayRows(')),ctx);
+ ctx.plannerComplete('J','visit-group');assert.match(dialog.body,/Kontrolle/);assert.equal(commits,0);
+ ctx.plannerComplete('J','visit-group',true);assert.ok(members.every(t=>t.status==='Erledigt'));assert.deepEqual(completed,['J','K']);assert.deepEqual(next,['J','K']);assert.equal(commits,1);
+ ctx.plannerComplete('J','visit-group');assert.equal(commits,1);
+ ctx.plannerComplete('V','visit');assert.deepEqual(delegated,['V']);admin=false;ctx.plannerComplete('V','visit');assert.deepEqual(delegated,['V']);
 });

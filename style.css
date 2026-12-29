@@ -456,3 +456,25 @@ button.wf-object{text-align:start;display:flex;flex-direction:row;align-items:ce
 .worker-meter-scroll .meter-table .meter-name-col{min-width:130px;max-width:170px;width:130px}
 .worker-meter-scroll .meter-cell-button:disabled{cursor:default;opacity:.8}
 @media(max-width:650px){.admin-quick-filters{gap:7px}.admin-quick-filters>.planner-filter{min-width:140px}.admin-quick-filters>.planner-filter-wrap{min-width:110px}.admin-quick-filters .planner-toolbar{grid-template-columns:minmax(0,1fr)}.wf-visit-actions .wf-calendar-meter{min-height:44px;padding-inline:12px}}
+
+/* 15.6: Consistent visit action hierarchy for employee and administrator calendars. */
+.wf-visit-actions,.planner-visit-actions{display:grid;min-width:0;gap:7px}
+.wf-visit-actions:empty,.planner-visit-actions:empty{display:none}
+.visit-primary-actions,.visit-secondary-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,112px),1fr));gap:7px;align-items:start;min-width:0}
+.visit-primary-actions>.wf-btn,.visit-primary-actions>.btn,.visit-secondary-actions>.wf-btn,.visit-secondary-actions>.btn,.visit-more summary{width:100%;min-width:0;min-height:44px;margin:0;padding:8px 9px;white-space:normal;overflow-wrap:anywhere;line-height:1.25;font-size:13px;font-weight:700;text-align:center;box-sizing:border-box}
+.visit-primary-actions>.wf-complete-action,.visit-primary-actions>.calendar-complete-action{background:#207452;color:#fff;border:1px solid #207452}
+.visit-primary-actions>.wf-complete-action:hover,.visit-primary-actions>.calendar-complete-action:hover{background:#185d41;color:#fff}
+.visit-primary-actions>.wf-calendar-meter,.visit-primary-actions>.calendar-meter-action{background:#eff7fa;color:#174a5d;border:1px solid #86aab7;margin:0}
+.darkmode .visit-primary-actions>.wf-calendar-meter,.darkmode .visit-primary-actions>.calendar-meter-action{background:#264853;color:#d9f3fb;border-color:#6292a1}
+.visit-secondary-actions>.wf-btn,.visit-secondary-actions>.btn,.visit-more summary{font-size:12px;font-weight:650}
+.visit-more{min-width:0}
+.visit-more summary{display:flex;align-items:center;justify-content:center;gap:5px;border:1px solid var(--wf-border,var(--line,#d3dce2));border-radius:10px;background:var(--wf-card,var(--panel,#fff));color:var(--wf-text,var(--text,#203347));cursor:pointer;list-style:none}
+.visit-more summary::-webkit-details-marker{display:none}
+.visit-more summary:after{content:'⌄';font-size:14px;flex:none}
+.visit-more[open] summary:after{content:'⌃'}
+.visit-more-body{display:grid;gap:6px;padding-top:6px;min-width:0}
+.visit-more-body>.wf-btn,.visit-more-body>.btn{min-height:44px;width:100%;white-space:normal;overflow-wrap:anywhere;font-size:12px;padding:7px}
+.visit-more-body .wf-order-controls{align-items:center;justify-content:center;flex-wrap:wrap}
+.visit-more-body .wf-order-controls>span{width:100%;font-size:12px;text-align:center;color:var(--wf-muted)}
+.visit-more summary:focus-visible,.visit-primary-actions>button:focus-visible,.visit-secondary-actions>button:focus-visible{outline:2px solid #c18b27;outline-offset:2px}
+.wf-secondary-actions .wf-btn{min-height:44px}
