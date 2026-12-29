@@ -222,9 +222,10 @@ service cloud.firestore {
     }
     // Capability probe: a denied read means the client keeps the existing app.
     match /workflow_meta/access { allow get: if member(); }
+    match /workflow_meta/extra { allow get: if member(); }
     function workflowScope(d) {
       return assigned(d.objectId) &&
-        (d.kind == 'device' || (d.kind in ['assignment','request'] && d.assignee == email()));
+        (d.kind == 'device' || (d.kind in ['assignment','request','extra'] && d.assignee == email()));
     }
     function assignable(mail, oid) {
       let path = /databases/$(database)/documents/members/$(mail);
@@ -240,7 +241,7 @@ service cloud.firestore {
       return d.keys().hasOnly(['id','kind','objectId','assignee','title','note','status','date','allowedDates','fixed','category','qty','unit','serial','urgent','photos','createdOn','revision','updatedBy','updatedEmail','updatedAt']) &&
         d.keys().hasAll(['id','kind','objectId','assignee','title','note','status','date','allowedDates','fixed','category','qty','unit','serial','urgent','photos','createdOn','revision','updatedBy','updatedEmail','updatedAt']) &&
         d.id == id && id.matches('[A-Za-z0-9_-]{1,100}') &&
-        d.kind in ['assignment','request','device'] &&
+        d.kind in ['assignment','request','device','extra'] &&
         d.objectId is string && d.objectId.matches('[A-Za-z0-9_-]{1,100}') &&
         d.title is string && d.title.size() > 0 && d.title.size() <= 200 &&
         d.note is string && d.note.size() <= 5000 && d.assignee is string &&
@@ -257,7 +258,32 @@ service cloud.firestore {
          (d.kind == 'request' && d.category in ['Material','Gerät','Schaden'] &&
           d.status in ['Neu','Bestellt','Erledigt'] && d.date == '' && !d.fixed && d.allowedDates.size() == 0) ||
          (d.kind == 'device' && d.status in ['Einsatzbereit','Defekt','Wartung'] &&
-          d.assignee == '' && d.date == '' && !d.fixed && d.allowedDates.size() == 0));
+          d.assignee == '' && d.date == '' && !d.fixed && d.allowedDates.size() == 0) || extraValid(d));
+    }
+    function extraValid(d) {
+      return d.kind == 'extra' && d.note.size() > 0 &&
+        d.assignee.size() > 0 && dateString(d.date) && !d.fixed && !d.urgent &&
+        d.allowedDates.size() == 0 && d.photos.size() == 0 &&
+        ((d.category == 'Kalendernotiz' && d.status == 'Notiz' && d.qty == '' && d.unit == '' && d.serial == '') ||
+         (d.category == 'Zusatzeinsatz' && d.qty.matches('[1-9][0-9]{0,3}') && int(d.qty) <= 1440 &&
+          d.unit == 'min' && d.status in ['Neu','Freigegeben','Abgerechnet','Nicht abrechenbar'] &&
+          ((d.status == 'Abgerechnet' && d.serial.size() > 0) || (d.status != 'Abgerechnet' && d.serial == ''))));
+    }
+    function extraCreate(d) {
+      let objectDoc = 'objects_' + d.objectId;
+      return d.assignee == email() && (admin() || workflowScope(d)) && d.status in ['Neu','Notiz'] &&
+        d.title == get(/databases/$(database)/documents/records/$(objectDoc)).data.payload.name;
+    }
+    function extraUpdate(old, next) {
+      let changed = next.diff(old).affectedKeys();
+      return (old.assignee == email() && (admin() || (workflowScope(old) && workflowScope(next))) &&
+        old.status in ['Neu','Notiz'] && next.status == old.status &&
+        changed.hasOnly(['date','note','qty','revision','updatedBy','updatedEmail','updatedAt'])) ||
+        (admin() && old.category == 'Zusatzeinsatz' &&
+         changed.hasOnly(['status','serial','revision','updatedBy','updatedEmail','updatedAt']) &&
+         ((old.status == 'Neu' && next.status in ['Freigegeben','Nicht abrechenbar']) ||
+          (old.status == 'Freigegeben' && next.status in ['Neu','Abgerechnet']) ||
+          (old.status == 'Nicht abrechenbar' && next.status == 'Neu')));
     }
     function workflowObject(d) {
       let objectDoc = 'objects_' + d.objectId;
@@ -267,19 +293,21 @@ service cloud.firestore {
       allow get: if member() && (admin() || resource == null || workflowScope(resource.data));
       allow list: if member() && (admin() || workflowScope(resource.data));
       allow create: if member() && workflowValid(id) && workflowObject(request.resource.data) && request.resource.data.revision == 1 &&
-        ((admin() && (request.resource.data.kind != 'assignment' || assignable(request.resource.data.assignee,request.resource.data.objectId))) ||
+        ((request.resource.data.kind == 'extra' && extraCreate(request.resource.data)) ||
+         (request.resource.data.kind != 'extra' && ((admin() && (request.resource.data.kind != 'assignment' || assignable(request.resource.data.assignee,request.resource.data.objectId))) ||
          (request.resource.data.kind == 'request' && workflowScope(request.resource.data) &&
-          request.resource.data.status == 'Neu'));
+          request.resource.data.status == 'Neu'))));
       allow update: if member() && workflowValid(id) &&
         request.resource.data.kind == resource.data.kind &&
         request.resource.data.revision == resource.data.revision + 1 &&
-        ((admin() && (request.resource.data.kind != 'assignment' || assignable(request.resource.data.assignee,request.resource.data.objectId))) ||
+        ((resource.data.kind == 'extra' && extraUpdate(resource.data, request.resource.data)) ||
+         (resource.data.kind != 'extra' && ((admin() && (request.resource.data.kind != 'assignment' || assignable(request.resource.data.assignee,request.resource.data.objectId))) ||
          (resource.data.kind == 'assignment' && right('jobs') && workflowScope(resource.data) &&
           workflowScope(request.resource.data) &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['date','status','note','photos','revision','updatedBy','updatedEmail','updatedAt']) &&
           (request.resource.data.date == resource.data.date ||
-           (!resource.data.fixed && resource.data.status == 'Offen' && request.resource.data.status == 'Offen'))));
-      allow delete: if admin();
+           (!resource.data.fixed && resource.data.status == 'Offen' && request.resource.data.status == 'Offen'))))));
+      allow delete: if admin() && resource.data.kind != 'extra';
     }
     // v12 chat is independent of operational records. Even admins cannot read
     // direct conversations in which they are not a participant.

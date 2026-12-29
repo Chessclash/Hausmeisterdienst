@@ -158,25 +158,27 @@ function write(s){
 }
 
 // v10 workflow records live separately so older app versions cannot overwrite them.
-let workflowReady=false,workflowRows=new Map(),workflowStops=[],workflowPending=false,workflowState='inactive';
-function stopWorkflow(){for(const fn of workflowStops)fn();workflowStops=[];workflowReady=false;workflowRows=new Map();workflowPending=false;workflowState='inactive';}
+let extraReady=false,workflowReady=false,workflowRows=new Map(),workflowStops=[],workflowPending=false,workflowState='inactive';
+function stopWorkflow(){for(const fn of workflowStops)fn();workflowStops=[];extraReady=false;workflowReady=false;workflowRows=new Map();workflowPending=false;workflowState='inactive';}
 function workflowRefresh(){if(connected)adapter.refresh?.();scheduleDrain();}
 async function startWorkflow(ids,g,sc){
  try{
   await F.getDocFromServer(F.doc(db,'workflow_meta','access'));
+  let extra=false;try{await F.getDocFromServer(F.doc(db,'workflow_meta','extra'));extra=true;}catch{}
   if(g!==generation||sc!==scopeStamp)return;
   const col=F.collection(db,'workflows'),mine=email(current.email);
   const qs=role==='admin'?[col]:ids.flatMap(id=>[
     F.query(col,F.where('kind','==','assignment'),F.where('objectId','==',id),F.where('assignee','==',mine)),
     F.query(col,F.where('kind','==','request'),F.where('objectId','==',id),F.where('assignee','==',mine)),
-    F.query(col,F.where('kind','==','device'),F.where('objectId','==',id))
+    F.query(col,F.where('kind','==','device'),F.where('objectId','==',id)),
+    ...(extra?[F.query(col,F.where('kind','==','extra'),F.where('objectId','==',id),F.where('assignee','==',mine))]:[])
   ]);
-  if(!qs.length){workflowReady=true;workflowState='ready';workflowRefresh();return;}
+  if(!qs.length){extraReady=extra;workflowReady=true;workflowState='ready';workflowRefresh();return;}
   const maps=Array(qs.length).fill(null);
   qs.forEach((q,i)=>workflowStops.push(F.onSnapshot(q,{includeMetadataChanges:true},snap=>{
    if(g!==generation||sc!==scopeStamp||snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;
    maps[i]=rows(snap);if(maps.some(m=>m===null))return;
-   if(!workflowReady||!queue?.entries.length||queueHold)workflowRows=combine(maps);workflowReady=true;workflowState='ready';workflowRefresh();
+   if(!workflowReady||!queue?.entries.length||queueHold)workflowRows=combine(maps);extraReady=extra;workflowReady=true;workflowState='ready';workflowRefresh();
   },err=>{if(g===generation&&sc===scopeStamp){stopWorkflow();workflowState='error';workflowRefresh();adapter.notify(errorText(err));}})));
  }catch(err){if(g===generation&&sc===scopeStamp){workflowState=err?.code==='permission-denied'?'rules':'error';workflowRefresh();}}
 }
@@ -188,6 +190,7 @@ async function workflowMembers(){
 }
 async function workflowSave(data,expected=0){
  if(!configured||!connected||!workflowReady||workflowPending||pending||queueHold||!current)throw Error('Arbeitsplanung nicht verbunden.');
+ if(data.kind==='extra'&&!extraReady)throw Error('Kalendernotizen noch nicht freigeschaltet.');
  if(!validId(data.id)||!allowed(data.objectId))throw Error('Objekt nicht freigegeben.');
  const g=generation,sc=scopeStamp,mail=email(current.email),uid=current.uid;
  workflowPending=true;
@@ -266,5 +269,5 @@ async function team(){if(!connected)return;const stamp=generation,sc=scopeStamp;
 async function start(a){adapter=a;if(!configured)return;localOriginal=adapter.localBackup();gate('Cloud-Verbindung','<p>Firebase wird geladen …</p>');if(!readyConfig){gate('Firebase noch nicht eingerichtet','<p>Bitte die Web-Konfiguration in firebase-config.js vollständig eintragen.</p>');return;}try{
  const version='13.5.1',baseUrl='https://www.gstatic.com/firebasejs/'+version+'/';const [I,AA,FF]=await Promise.all([import(baseUrl+'firebase-app.js'),import(baseUrl+'firebase-auth.js'),import(baseUrl+'firebase-firestore.js')]);A=AA;F=FF;const app=I.initializeApp(cfg);auth=A.getAuth(app);db=F.getFirestore(app);await A.setPersistence(auth,A.browserLocalPersistence);A.onAuthStateChanged(auth,u=>refreshUser(u));window.addEventListener('online',()=>{if(queue?.entries.length&&connected){queueIssue='';scheduleDrain();}else if(!connected||(!by('modal')?.open&&!adapter.isEditing()))reconnect();});window.addEventListener('offline',loss);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&current&&role!=='admin'){if(!navigator.onLine)loss();else if(!pending&&!workflowPending&&!draining&&!by('modal')?.open){if(queue?.entries.length)scheduleDrain();else reconnect();}}});by('modal').addEventListener('close',()=>{if(deferred&&!pending&&!failure&&connected&&!queue?.entries.length&&!adapter.isEditing())applyRemote(remote);scheduleDrain();});
  }catch(err){gate('Firebase konnte nicht geladen werden','<p>'+esc(errorText(err))+'</p><button class="btn primary" id="cloud-reload-page">Neu laden</button>');by('cloud-reload-page').onclick=()=>location.reload()}}
-root.Cloud={configured,start,write,decorate,memberForm,chatReady:()=>chatReady,chatWatch,chatSend,chatRead,chatReadState,chatReceipts,chatPending,workflowReady:()=>workflowReady,workflowState:()=>workflowState,workflowData:()=>Array.from(workflowRows.values()).map(clone),workflowMembers,workflowSave,workflowPending:()=>workflowPending,logout,queueState,setOffline,retryQueue,discardQueue,memberName:()=>access.name||email(current?.email),can,canAction,canNav,filterUI,allowed,canAdmin:()=>!configured||role==='admin',isPending:()=>pending,reportReady:()=>!configured||!!(connected&&current&&!pending&&!deferred&&!failure&&!queueHold&&!queue?.entries.length&&navigator.onLine!==false),hasLocalBackup:()=>!!localOriginal,exportLocal:()=>{if(localOriginal)saveRecovery(localOriginal)},hasRecords:()=>remote.size>0,lastEditor:(k,id)=>remote.get(k+'_'+id)?.updatedEmail||'',currentEmail:()=>current?.email||'',get role(){return role},_test:{flatten,changes,parseRecords,stable,normalizeAccess,activeIds}};
+root.Cloud={configured,start,write,decorate,memberForm,chatReady:()=>chatReady,chatWatch,chatSend,chatRead,chatReadState,chatReceipts,chatPending,workflowReady:()=>workflowReady,extraReady:()=>extraReady,workflowState:()=>workflowState,workflowData:()=>Array.from(workflowRows.values()).map(clone),workflowMembers,workflowSave,workflowPending:()=>workflowPending,logout,queueState,setOffline,retryQueue,discardQueue,memberName:()=>access.name||email(current?.email),can,canAction,canNav,filterUI,allowed,canAdmin:()=>!configured||role==='admin',isPending:()=>pending,reportReady:()=>!configured||!!(connected&&current&&!pending&&!deferred&&!failure&&!queueHold&&!queue?.entries.length&&navigator.onLine!==false),hasLocalBackup:()=>!!localOriginal,exportLocal:()=>{if(localOriginal)saveRecovery(localOriginal)},hasRecords:()=>remote.size>0,lastEditor:(k,id)=>remote.get(k+'_'+id)?.updatedEmail||'',currentEmail:()=>current?.email||'',get role(){return role},_test:{flatten,changes,parseRecords,stable,normalizeAccess,activeIds}};
 })(typeof window==='undefined'?globalThis:window);
