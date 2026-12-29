@@ -3,22 +3,24 @@ const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const fs=require('node:fs');
 const src=fs.readFileSync(require('node:path').join(__dirname,'../workflow.js'),'utf8');
-function fixture(isAdmin=false,{planner=true}={}){
- const app={innerHTML:''},listeners={},records=[],writes=[],store=new Map();
+require('../cloud.js');
+const {untouchedTurnus,untouchedVisit}=global.Cloud._test;
+function fixture(isAdmin=false,{planner=true,cancelReady=true,online=true,canJobs=true,canPlan=true}={}){
+ const app={innerHTML:''},listeners={},records=[],writes=[],cancels=[],notifications=[],store=new Map();
  const objects=[{id:'A',name:'Objekt A',address:'Teststraße 1',city:'Berlin'},{id:'B',name:'Objekt B',address:'Teststraße 2',city:'Berlin'},{id:'C',name:'Gesperrtes Objekt',address:'Teststraße 3',city:'Berlin'}],due=[],extraCalls=[],jobs=[],planned=[];
  const date='2026-12-28', plus=(d,n)=>{const a=new Date(d+'T12:00:00Z');a.setUTCDate(a.getUTCDate()+n);return a.toISOString().slice(0,10)};
  const start=d=>plus(d,-((new Date(d+'T12:00:00Z').getUTCDay()+6)%7));
  let api;
- const Cloud={configured:true,workflowReady:()=>true,plannerReady:()=>planner,currentUid:()=> 'worker_uid',allowed:id=>id==='A'||id==='B',workflowState:()=> 'ready',workflowData:()=>records,canAdmin:()=>isAdmin,currentEmail:()=> 'max@example.test',memberName:()=> 'Max',can:()=>true,workflowSave:async(r,rev)=>{writes.push({r,rev});const i=records.findIndex(x=>x.id===r.id);if(i===-1)records.push({...r,revision:1});else records[i]={...r,revision:rev+1};},logout(){}};
+ const Cloud={configured:true,workflowReady:()=>true,plannerReady:()=>planner,currentUid:()=> 'worker_uid',allowed:id=>id==='A'||id==='B',workflowState:()=> 'ready',workflowData:()=>records,canAdmin:()=>isAdmin,currentEmail:()=> 'max@example.test',memberName:()=> 'Max',can:k=>k==='jobs'?canJobs:k==='plan'?canPlan:true,canCancelPlanning:(collection,r)=>{if(collection==='records')return untouchedTurnus(r.payload)&&(isAdmin||cancelReady&&['A','B'].includes(r.payload.objectId)&&r.payload.assignee==='max@example.test'&&(canJobs||canPlan));return untouchedVisit(r)&&(isAdmin||cancelReady&&['A','B'].includes(r.objectId)&&r.assignee==='max@example.test'&&canJobs);},cancelPlanning:async(collection,ids)=>{if(!online)throw Error('Offline');cancels.push([collection,Array.from(ids)]);const list=collection==='records'?jobs:records;for(const id of ids){const i=list.findIndex(r=>r.id===id);if(i!==-1)list.splice(i,1);}},workflowSave:async(r,rev)=>{writes.push({r,rev});const i=records.findIndex(x=>x.id===r.id);if(i===-1)records.push({...r,revision:1});else records[i]={...r,revision:rev+1};},logout(){}};
  const doc={addEventListener:(k,fn)=>listeners[k]=fn};
  const window={Cloud,Extra:{ready:()=>true,openNew:(...args)=>{extraCalls.push(args);return true;},daySection:()=>''}};const localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};
  vm.runInNewContext(src,{window,document:doc,localStorage,console});
  const W=window.Workflow;
- api={app,modal:{close(){}},state:()=>({objects,jobs,company:{name:'Beispiel'}}),today:()=>date,plusDay:plus,startOfWeek:start,validDate:()=>true,escape:s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),uid:()=> 'unique',getObj:id=>objects.find(o=>o.id===id),groupedJobs:()=>[],dueBundles:()=>due,planDueBundle:(...args)=>planned.push(args),jobCats:j=>j.categories||[],notify(){},render:()=>W.renderEmployee(),mf(title,body,foot){api.dialog={title,body,foot}},commit(){},setWeek(){}};
+ api={app,modal:{close(){}},state:()=>({objects,jobs,company:{name:'Beispiel'}}),today:()=>date,plusDay:plus,startOfWeek:start,validDate:()=>true,escape:s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),uid:()=> 'unique',getObj:id=>objects.find(o=>o.id===id),getJob:id=>jobs.find(j=>j.id===id),groupedJobs:rows=>{const groups=new Map();for(const j of rows){const k=j.visitGroup||j.id;if(!groups.has(k))groups.set(k,{id:j.id,title:j.title,date:j.date,assignee:j.assignee,objectId:j.objectId,status:j.status,members:[]});groups.get(k).members.push(j);}return [...groups.values()];},dueBundles:()=>due,planDueBundle:(...args)=>planned.push(args),jobCats:j=>j.categories||[],notify:m=>notifications.push(m),render:()=>W.renderEmployee(),mf(title,body,foot){api.dialog={title,body,foot}},commit(){},setWeek(){}};
  W.attach(api);
  const record=(extra={})=>({...W._test.record('assignment',{id:'task1',objectId:'A',assignee:'max@example.test',title:'Kellertür reparieren',date:'',allowedDates:['2026-12-28','2026-12-29'],...extra}),revision:1});
  const click=(action,id,extra={})=>listeners.click({target:{closest:()=>({dataset:{wf:action,id,...extra}})}});
- return {W,app,records,writes,record,click,api,objects,due,extraCalls,jobs,planned};
+ return {W,app,records,writes,record,click,api,objects,due,extraCalls,jobs,planned,cancels,notifications};
 }
 test('flexible assignment appears in week and can be scheduled',async()=>{
  const f=fixture();f.records.push(f.record());f.W.renderEmployee();f.click('view','week');
@@ -37,7 +39,7 @@ test('fixed appointment cannot be rescheduled',async()=>{
 });
 test('admin sees assigned calendar entries; unscheduled not on calendar',()=>{
  const f=fixture(true);f.records.push(f.record({date:'2026-12-28'}));f.records.push(f.record({id:'task2',title:'Flexibel'}));
- assert.equal(f.W.calendarItems('2026-12-28').length,1);assert.match(f.W.adminPanel('2026-12-28'),/Kellertür reparieren/);
+ assert.equal(f.W.calendarItems('2026-12-28').length,1);assert.match(f.W.adminPanel('2026-12-28'),/Bedarfsmeldungen/);f.W.selectAdminTab('assignment');assert.match(f.W.adminPanel('2026-12-28'),/Kellertür reparieren/);
  assert.match(f.W.adminPanel('2026-12-28'),/Noch einplanen/);
 });
 test('language switch changes employee navigation and RTL',()=>{
@@ -100,4 +102,44 @@ test('planner schema scopes normal visits to own assigned object and route to ow
  assert.match(rules,/function visitCreate\(d\)[\s\S]*?d\.assignee == email\(\)[\s\S]*?workflowScope\(d\)/);
  assert.match(rules,/d\.id == 'route_' \+ request\.auth\.uid \+ '_' \+ d\.date/);
  assert.match(rules,/request\.resource\.data\.kind == resource\.data\.kind/);
+});
+
+const wait=()=>new Promise(r=>setImmediate(r));
+const normalVisit=(f,extra={})=>({...f.W._test.record('visit',{id:'visit_A',objectId:'A',assignee:'max@example.test',date:'2026-12-28',title:'Objektbesuch',category:'Objektbesuch',...extra}),revision:1});
+const turnusJob=(extra={})=>({id:'turnus_rule1_20261228_1',title:'Objekt A – Reinigung',objectId:'A',date:'2026-12-28',cycleStart:'2026-12-28',cycleDue:'2027-01-03',assignee:'max@example.test',categories:['Reinigung'],status:'Offen',repeat:'Nie',photos:[],checklist:[],note:'',visitGroup:'visit_1',...extra});
+test('employee removes own regular visit after confirmation, without deleting the object',async()=>{
+ const f=fixture();f.records.push(normalVisit(f));f.W.renderEmployee();assert.match(f.app.innerHTML,/appointment-remove/);
+ f.click('appointment-remove','visit_A');assert.match(f.api.dialog.body,/Objekt bleibt erhalten/);assert.equal(f.cancels.length,0);
+ f.click('appointment-remove-confirm','visit_A');await wait();assert.deepEqual(f.cancels,[['workflows',['visit_A']]]);assert.equal(f.records.length,0);assert.equal(f.objects.length,3);
+});
+test('flexible assignment returns to unscheduled without deleting it; fixed appointment held for employee',async()=>{
+ const f=fixture();f.records.push(f.record({date:'2026-12-28'}));f.W.renderEmployee();f.click('appointment-remove','task1');f.click('appointment-remove-confirm','task1');await wait();assert.equal(f.records[0].date,'');assert.equal(f.records[0].title,'Kellertür reparieren');assert.equal(f.cancels.length,0);
+ f.records[0]={...f.records[0],date:'2026-12-28',fixed:true};f.click('appointment-remove-confirm','task1');await wait();assert.equal(f.writes.length,1);
+});
+test('admin can return a fixed assignment to flexible scheduling without deleting the order',async()=>{
+ const f=fixture(true);f.records.push(f.record({date:'2026-12-28',fixed:true,allowedDates:['2026-12-28']}));f.click('appointment-remove','task1');f.click('appointment-remove-confirm','task1');await wait();assert.equal(f.records[0].date,'');assert.equal(f.records[0].fixed,false);assert.equal(f.records[0].allowedDates.length,7);
+});
+test('group move changes all turnus dates; removal acts on all bundled services and preserves object',async()=>{
+ const f=fixture();f.jobs.push(turnusJob(),turnusJob({id:'turnus_rule2_20261228_1',categories:['Grünfläche']}));f.W.renderEmployee();f.click('legacy-place',f.jobs[0].id,{date:'2026-12-30'});assert.ok(f.jobs.every(j=>j.date==='2026-12-30'));
+ f.click('legacy-remove',f.jobs[0].id);assert.match(f.api.dialog.body,/Noch einplanen/);f.click('legacy-remove-confirm',f.jobs[0].id);await wait();assert.deepEqual(f.cancels,[['records',['turnus_rule1_20261228_1','turnus_rule2_20261228_1']]]);assert.equal(f.jobs.length,0);assert.equal(f.objects.length,3);
+});
+test('documented, completed, other user, unavailable object, and old rules prevent deletion',async()=>{
+ for(const data of [{note:'Nachweis'},{photos:['foto']},{status:'Erledigt'},{assignee:'other@example.test'},{objectId:'C'}]){
+  const f=fixture();f.records.push(normalVisit(f,data));f.click('appointment-remove-confirm','visit_A');await wait();assert.equal(f.cancels.length,0);
+ }
+ const f=fixture(false,{cancelReady:false});f.records.push(normalVisit(f));f.click('appointment-remove-confirm','visit_A');await wait();assert.equal(f.cancels.length,0);
+ const offline=fixture(false,{online:false});offline.records.push(normalVisit(offline));offline.click('appointment-remove-confirm','visit_A');await wait();assert.equal(offline.records.length,1);assert.equal(offline.cancels.length,0);
+});
+test('regular visit can move across weeks and cannot duplicate an existing visit',async()=>{
+ const f=fixture();f.records.push(normalVisit(f),normalVisit(f,{id:'visit_same',date:'2027-01-04'}));
+ f.click('assign-day','visit_A',{date:'2027-01-04'});await wait();assert.equal(f.writes.length,0);
+ f.click('assign-day','visit_A',{date:'2027-01-05'});await wait();assert.equal(f.records[0].date,'2027-01-05');
+});
+test('guards protect proof and completion; server scopes deletions to own open slots or visits',()=>{
+ assert.ok(untouchedTurnus(turnusJob()));for(const data of [{status:'Erledigt'},{note:'Beleg'},{checklist:[{done:true}]},{photos:['x']},{completedOn:'2026-12-28'},{id:'manual'},{repeat:'Wöchentlich'}])assert.equal(untouchedTurnus(turnusJob(data)),false);
+ const rules=fs.readFileSync(require('node:path').join(__dirname,'../firestore.rules'),'utf8');
+ assert.match(rules,/function cancelOwnTurnus\(d\)[\s\S]*?p.assignee == email\(\) && assigned\(p.objectId\)[\s\S]*?p.status == 'Offen'/);
+ assert.match(rules,/allow delete: if member\(\) && \(admin\(\) \|\| cancelOwnTurnus\(resource.data\)\)/);
+ assert.match(rules,/member\(\) && resource.data.kind == 'visit' && workflowScope\(resource.data\)[\s\S]*?resource.data.status == 'Offen'/);
+ assert.match(rules,/match \/workflow_meta\/cancel_planning/);
 });

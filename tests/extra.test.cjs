@@ -44,7 +44,7 @@ test('admin reviews employee submission, requires invoice number and cannot reop
 });
 test('older Firebase rules keep extra feature disabled; scoped query and server rule paths are explicit',()=>{
  const f=fixture(false,false);assert.equal(f.extra.newButton(date),'');assert.equal(f.extra.calendarItems().length,0);
- const rules=read('firestore.rules'),cloud=read('cloud.js');assert.match(rules,/match \/workflow_meta\/extra/);assert.match(rules,/d\.assignee == email\(\) && \(admin\(\) \|\| workflowScope\(d\)\)/);assert.match(rules,/resource\.data\.kind == 'extra' && extraUpdate/);assert.match(rules,/allow delete: if admin\(\) && resource\.data\.kind != 'extra'/);assert.match(cloud,/where\('kind','==','extra'\).*where\('objectId','==',id\).*where\('assignee','==',mine\)/);
+ const rules=read('firestore.rules'),cloud=read('cloud.js');assert.match(rules,/match \/workflow_meta\/extra/);assert.match(rules,/d\.assignee == email\(\) && \(admin\(\) \|\| workflowScope\(d\)\)/);assert.match(rules,/resource\.data\.kind == 'extra' && extraUpdate/);assert.match(rules,/allow delete: if \(admin\(\) && resource\.data\.kind != 'extra'/);assert.match(cloud,/where\('kind','==','extra'\).*where\('objectId','==',id\).*where\('assignee','==',mine\)/);
  // Lightweight delimiter check, not a Firebase compiler.
  const stripped=rules.replace(/\/\/[^\n]*/g,'').replace(/'[^']*'/g,'');const stack=[];for(const c of stripped){if('([{'.includes(c))stack.push(c);else if(')]}'.includes(c))assert.equal(stack.pop(),{')':'(',']':'[','}':'{'}[c]);}assert.equal(stack.length,0);
 });

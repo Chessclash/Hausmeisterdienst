@@ -208,6 +208,18 @@ service cloud.firestore {
                ['status','checklist','note','photos','nextId','completedOn','completedBy'])))) ||
          (old.kind == 'meters' && right('meters') && old.payload.objectId == next.payload.objectId));
     }
+    // Only an untouched, open, own Turnus slot can be returned to the planning pool.
+    // Other jobs, object data and documented work retain their existing protections.
+    function cancelOwnTurnus(d) {
+      let p = d.payload;
+      return d.kind == 'jobs' && d.id.matches('turnus_[A-Za-z0-9_-]+_[0-9]{8}_[1-3]') &&
+        p.assignee == email() && assigned(p.objectId) && (right('jobs') || right('plan')) &&
+        p.status == 'Offen' && p.get('cycleStart','') != '' && p.get('cycleDue','') != '' &&
+        p.repeat == 'Nie' && p.get('note','') == '' &&
+        p.get('photos',[]).size() == 0 && p.get('checklist',[]).size() == 0 &&
+        p.get('nextId','') == '' && p.get('previousId','') == '' &&
+        p.get('completedOn','') == '' && p.get('completedBy','') == '';
+    }
     match /members/{mail} {
       allow get: if verified() && (mail == email() || admin());
       allow list: if admin();
@@ -228,12 +240,13 @@ service cloud.firestore {
         request.resource.data.id == resource.data.id &&
         request.resource.data.revision == resource.data.revision + 1 &&
         (admin() || mayUpdate(resource.data, request.resource.data));
-      allow delete: if admin();
+      allow delete: if member() && (admin() || cancelOwnTurnus(resource.data));
     }
     // Capability probe: a denied read means the client keeps the existing app.
     match /workflow_meta/access { allow get: if member(); }
     match /workflow_meta/extra { allow get: if member(); }
     match /workflow_meta/planner { allow get: if member(); }
+    match /workflow_meta/cancel_planning { allow get: if member(); }
     function workflowScope(d) {
       return (d.kind == 'route' && d.assignee == email()) ||
         (assigned(d.objectId) &&
@@ -363,7 +376,10 @@ service cloud.firestore {
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['date','status','note','photos','revision','updatedBy','updatedEmail','updatedAt']) &&
           (request.resource.data.date == resource.data.date ||
            (!resource.data.fixed && resource.data.status == 'Offen' && request.resource.data.status == 'Offen'))))));
-      allow delete: if admin() && resource.data.kind != 'extra';
+      allow delete: if (admin() && resource.data.kind != 'extra') ||
+        (member() && resource.data.kind == 'visit' && workflowScope(resource.data) &&
+         right('jobs') && resource.data.status == 'Offen' && resource.data.fixed == false &&
+         resource.data.note == '' && resource.data.photos.size() == 0);
     }
     // v12 chat is independent of operational records. Even admins cannot read
     // direct conversations in which they are not a participant.

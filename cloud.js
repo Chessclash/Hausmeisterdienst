@@ -168,8 +168,8 @@ function write(s){
 }
 
 // v10 workflow records live separately so older app versions cannot overwrite them.
-let plannerReady=false,extraReady=false,workflowReady=false,workflowRows=new Map(),workflowStops=[],workflowPending=false,workflowState='inactive';
-function stopWorkflow(){for(const fn of workflowStops)fn();workflowStops=[];plannerReady=false;extraReady=false;workflowReady=false;workflowRows=new Map();workflowPending=false;workflowState='inactive';}
+let cancellationReady=false,plannerReady=false,extraReady=false,workflowReady=false,workflowRows=new Map(),workflowStops=[],workflowPending=false,workflowState='inactive';
+function stopWorkflow(){cancellationReady=false;for(const fn of workflowStops)fn();workflowStops=[];plannerReady=false;extraReady=false;workflowReady=false;workflowRows=new Map();workflowPending=false;workflowState='inactive';}
 function workflowRefresh(){
  if(connected)adapter.refresh?.();
  else if(role!=='admin'&&recordsReady&&workflowReady)applyRemote(remote);
@@ -179,9 +179,11 @@ async function startWorkflow(ids,g,sc){
  workflowState='loading';
  try{
   await F.getDocFromServer(F.doc(db,'workflow_meta','access'));
-  let extra=false,planner=false;try{await F.getDocFromServer(F.doc(db,'workflow_meta','extra'));extra=true;}catch{}
+  let extra=false,planner=false,cancel=false;try{await F.getDocFromServer(F.doc(db,'workflow_meta','extra'));extra=true;}catch{}
   try{await F.getDocFromServer(F.doc(db,'workflow_meta','planner'));planner=true;}catch{}
+  try{await F.getDocFromServer(F.doc(db,'workflow_meta','cancel_planning'));cancel=true;}catch{}
   if(g!==generation||sc!==scopeStamp)return;
+  cancellationReady=cancel;
   const col=F.collection(db,'workflows'),mine=email(current.email);
   const qs=role==='admin'?[col]:[...ids.flatMap(id=>[
     F.query(col,F.where('kind','==','assignment'),F.where('objectId','==',id),F.where('assignee','==',mine)),
@@ -227,6 +229,52 @@ async function workflowSave(data,expected=0){
  }finally{if(g===generation&&sc===scopeStamp){workflowPending=false;if(pending)setBusy(false);scheduleDrain();}}
 }
 
+// Removal is intentionally online-only and revision checked. Never enqueue deletes
+// in the existing offline outbox, which supports create/update only.
+function untouchedTurnus(p){
+ return !!p && /^turnus_[A-Za-z0-9_-]+_[0-9]{8}_[1-3]$/.test(p.id) &&
+  p.status==='Offen' && !!p.cycleStart && !!p.cycleDue && p.repeat==='Nie' &&
+  !p.note && Array.isArray(p.photos) && !p.photos.length && Array.isArray(p.checklist) && !p.checklist.length &&
+  !p.nextId && !p.previousId && !p.completedOn && !p.completedBy;
+}
+function untouchedVisit(r){return !!r&&r.kind==='visit'&&r.status==='Offen'&&!r.fixed&&!r.note&&Array.isArray(r.photos)&&!r.photos.length;}
+function canCancelPlanning(collection,record){
+ if(!record)return false;
+ const a=role==='admin',mail=email(current?.email);
+ if(collection==='records')return record.kind==='jobs'&&untouchedTurnus(record.payload)&&(a||(cancellationReady&&allowed(record.payload.objectId)&&record.payload.assignee===mail&&(can('jobs')||can('plan'))));
+ return collection==='workflows'&&untouchedVisit(record)&&(a||(cancellationReady&&allowed(record.objectId)&&record.assignee===mail&&can('jobs')));
+}
+function cancelAvailability(){return !!(connected&&current&&navigator.onLine&&!pending&&!workflowPending&&!draining&&!failure&&!queueHold&&!queue?.entries.length&&!deferred);}
+async function cancelPlanning(collection,ids){
+ if(!cancelAvailability())throw Error(tr('Zum Entfernen bitte online gehen und zuerst alle Änderungen synchronisieren.','Connect and sync pending changes before removing a visit.','تاصل بالإنترنت وزامن التغييرات قبل ما تحيد الزيارة.'));
+ if(!['records','workflows'].includes(collection)||!Array.isArray(ids)||!ids.length||ids.length>12||new Set(ids).size!==ids.length||ids.some(id=>!validId(id)))throw Error('Ungültiger Einsatz.');
+ const keys=ids.map(id=>collection==='records'?'jobs_'+id:id),rows=collection==='records'?versions:workflowRows,expected=keys.map(k=>rows.get(k));
+ if(expected.some(r=>!canCancelPlanning(collection,r)))throw Error(tr('Nur eigene, offene Einsätze ohne Dokumentation können entfernt werden.','Only your own open, undocumented visits can be removed.','تقدر تحيد غير الزيارات ديالك اللي مازال مفتوحة وبلا توثيق.'));
+ const g=generation,sc=scopeStamp;
+ workflowPending=true;setBusy(true);
+ let committed=false;
+ try{
+  await F.runTransaction(db,async tx=>{
+   const refs=keys.map(k=>F.doc(db,collection,k)),snaps=await Promise.all(refs.map(ref=>tx.get(ref)));
+   for(let i=0;i<snaps.length;i++){
+    const r=snaps[i].exists()?snaps[i].data():null,old=expected[i];
+    if(!r||r.revision!==old.revision||!r.updatedAt?.isEqual?.(old.updatedAt)||!canCancelPlanning(collection,r))throw Error(tr('Einsatz wurde inzwischen geändert. Bitte neu öffnen.','Visit has changed. Open it again.','الزيارة تبدلات. حلها من جديد.'));
+   }
+   for(const ref of refs)tx.delete(ref);
+  });
+  committed=true;
+  if(g!==generation||sc!==scopeStamp)return;
+  if(collection==='workflows')for(const k of keys)workflowRows.delete(k);
+  const latest=await readScoped();
+  if(g!==generation||sc!==scopeStamp)return;
+  if(by('modal')?.open)by('modal').close();
+  setBusy(false);applyRemote(latest);
+  adapter.notify(tr('Einsatz aus Kalender entfernt.','Visit removed from calendar.','تحيدات الزيارة من التقويم.'));
+ }catch(err){
+  if(g===generation&&sc===scopeStamp&&committed){blockError(Error('Entfernt, aber Aktualisierung fehlgeschlagen. Bitte neu verbinden.'));return;}
+  throw err;
+ }finally{if(g===generation&&sc===scopeStamp){workflowPending=false;setBusy(false);scheduleDrain();}}
+}
 // Chat checks its own capability marker, so older production rules keep the existing app usable.
 async function syncDirectory(){if(role!=='admin'||!chatReady||!navigator.onLine)return;const g=generation,sc=scopeStamp;const members=await F.getDocsFromServer(F.collection(db,'members'));if(g!==generation||sc!==scopeStamp)return;const contacts=members.docs.filter(d=>['admin','lead','member'].includes(d.data().role)).map(d=>({mail:d.id,name:String(d.data().name||d.id).slice(0,120),admin:d.data().role==='admin'}));if(contacts.length<=300)await F.setDoc(F.doc(db,'chat_directory','team'),{contacts,updatedAt:F.serverTimestamp()});}
 function openChat(){if(!chatReady||!connected||!current||mode!=='app'||!root.TeamChat?.open)return false;root.TeamChat.open();markChatViewed();return true;}
@@ -289,5 +337,5 @@ async function team(){if(!connected)return;const stamp=generation,sc=scopeStamp;
 async function start(a){adapter=a;if(!configured)return;localOriginal=adapter.localBackup();gate('Cloud-Verbindung','<p>Firebase wird geladen …</p>');if(!readyConfig){gate('Firebase noch nicht eingerichtet','<p>Bitte die Web-Konfiguration in firebase-config.js vollständig eintragen.</p>');return;}try{
  const version='13.5.1',baseUrl='https://www.gstatic.com/firebasejs/'+version+'/';const [I,AA,FF]=await Promise.all([import(baseUrl+'firebase-app.js'),import(baseUrl+'firebase-auth.js'),import(baseUrl+'firebase-firestore.js')]);A=AA;F=FF;const app=I.initializeApp(cfg);auth=A.getAuth(app);db=F.getFirestore(app);await A.setPersistence(auth,A.browserLocalPersistence);A.onAuthStateChanged(auth,u=>refreshUser(u));window.addEventListener('online',()=>{if(queue?.entries.length&&connected){queueIssue='';scheduleDrain();}else if(!connected||(!by('modal')?.open&&!adapter.isEditing()))reconnect();});window.addEventListener('offline',loss);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&current&&role!=='admin'){if(!navigator.onLine)loss();else if(!pending&&!workflowPending&&!draining&&!by('modal')?.open){if(queue?.entries.length)scheduleDrain();else reconnect();}}});by('modal').addEventListener('close',()=>{if(deferred&&!pending&&!failure&&connected&&!queue?.entries.length&&!adapter.isEditing())applyRemote(remote);scheduleDrain();});
  }catch(err){gate('Firebase konnte nicht geladen werden','<p>'+esc(errorText(err))+'</p><button class="btn primary" id="cloud-reload-page">Neu laden</button>');by('cloud-reload-page').onclick=()=>location.reload()}}
-root.Cloud={configured,start,canReloadForUpdate,write,decorate,memberForm,chatReady:()=>chatReady,chatBadge:()=>chatBadge,openChat,chatWatch,chatSend,chatRead,chatReadState,chatReceipts,chatPending,workflowReady:()=>workflowReady,plannerReady:()=>plannerReady,currentUid:()=>current?.uid||'',extraReady:()=>extraReady,workflowState:()=>workflowState,workflowData:()=>Array.from(workflowRows.values()).map(clone),workflowMembers,workflowSave,workflowPending:()=>workflowPending,logout,queueState,setOffline,retryQueue,discardQueue,memberName:()=>access.name||email(current?.email),can,canAction,canNav,filterUI,allowed,canAdmin:()=>!configured||role==='admin',isPending:()=>pending,reportReady:()=>!configured||!!(connected&&current&&!pending&&!deferred&&!failure&&!queueHold&&!queue?.entries.length&&navigator.onLine!==false),hasLocalBackup:()=>!!localOriginal,exportLocal:()=>{if(localOriginal)saveRecovery(localOriginal)},hasRecords:()=>remote.size>0,lastEditor:(k,id)=>remote.get(k+'_'+id)?.updatedEmail||'',currentEmail:()=>current?.email||'',get role(){return role},_test:{flatten,changes,parseRecords,stable,normalizeAccess,activeIds}};
+root.Cloud={configured,start,canReloadForUpdate,write,decorate,memberForm,chatReady:()=>chatReady,chatBadge:()=>chatBadge,openChat,chatWatch,chatSend,chatRead,chatReadState,chatReceipts,chatPending,workflowReady:()=>workflowReady,plannerReady:()=>plannerReady,currentUid:()=>current?.uid||'',extraReady:()=>extraReady,workflowState:()=>workflowState,workflowData:()=>Array.from(workflowRows.values()).map(clone),workflowMembers,workflowSave,cancelPlanning,cancellationReady:()=>cancellationReady,canCancelPlanning,workflowPending:()=>workflowPending,logout,queueState,setOffline,retryQueue,discardQueue,memberName:()=>access.name||email(current?.email),can,canAction,canNav,filterUI,allowed,canAdmin:()=>!configured||role==='admin',isPending:()=>pending,reportReady:()=>!configured||!!(connected&&current&&!pending&&!deferred&&!failure&&!queueHold&&!queue?.entries.length&&navigator.onLine!==false),hasLocalBackup:()=>!!localOriginal,exportLocal:()=>{if(localOriginal)saveRecovery(localOriginal)},hasRecords:()=>remote.size>0,lastEditor:(k,id)=>remote.get(k+'_'+id)?.updatedEmail||'',currentEmail:()=>current?.email||'',get role(){return role},_test:{flatten,changes,parseRecords,stable,normalizeAccess,activeIds,untouchedTurnus,untouchedVisit}};
 })(typeof window==='undefined'?globalThis:window);
