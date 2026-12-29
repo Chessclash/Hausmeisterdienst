@@ -141,10 +141,10 @@ function canAction(a){
  if(!configured||role==='admin')return true;
  if(workflowReady&&/^(week-plan-turnus|week-plan-bundle|split-due-bundle)$/.test(a))return can('jobs')||can('plan');
  if(/^nav-/.test(a))return canNav(a.slice(4));
- if(/^(delete-|new-object$|edit-object$|new-employee$|edit-employee$|invite-employee$|import-|export-json$|export-csv$|demo$|accept-company-invite$|new-material$|edit-material$|material-|map-place$|map-clear$)/.test(a))return false;
+ if(/^(delete-|meter-remove-group$|new-object$|edit-object$|new-employee$|edit-employee$|invite-employee$|import-|export-json$|export-csv$|demo$|accept-company-invite$|new-material$|edit-material$|material-|map-place$|map-clear$)/.test(a))return false;
  if(/^(new-job$|object-job$|duplicate-job$|week-new-job$|week-plan-|week-move-|split-due-bundle$|split-planned-visit$|meter-plan$)/.test(a))return can('plan');
  if(/^(toggle-job$|start-job$|edit-job$|complete-visit$|toggle-visit$)/.test(a))return can('jobs')||can('plan')||can('damage');
- if(/^(meter-read$|meter-bulk$|meter-scan$|meter-scan-manual$|new-meter$|edit-meter$)/.test(a))return can('meters');
+ if(/^(meter-read$|meter-remove-reading$|meter-bulk$|meter-scan$|meter-scan-manual$|new-meter$|edit-meter$)/.test(a))return can('meters');
  if(a==='new-damage')return can('damage')||can('plan');
  return true;
 }

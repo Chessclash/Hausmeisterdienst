@@ -151,7 +151,7 @@ function sanitize(raw){
  const jobs=raw.jobs.filter(t=>t&&validDate(t.date)&&String(t.title??'').trim()).slice(0,5000).map(t=>({id:id(t.id),title:str(t.title),date:t.date,city:str(t.city),address:str(t.address),postal:str(t.postal),objectId:str(t.objectId),categories:jobCats(t),priority:prios.includes(t.priority)?t.priority:'Normal',status:statuses.includes(t.status)?t.status:'Offen',repeat:repeats.includes(t.repeat)?t.repeat:'Nie',note:str(t.note),assignee:str(t.assignee),checklist:Array.isArray(t.checklist)?t.checklist.slice(0,100).map(c=>({text:str(c?.text),done:!!c?.done})).filter(c=>c.text):[],photos:photos(t.photos),nextId:str(t.nextId),...(/^[A-Za-z0-9_-]{1,100}$/.test(String(t.previousId||''))?{previousId:t.previousId}:{}),...(validDate(t.cycleStart)&&validDate(t.cycleDue)?{cycleStart:t.cycleStart,cycleDue:t.cycleDue}:{}),...(validDate(t.completedOn)?{completedOn:t.completedOn,completedBy:str(t.completedBy).slice(0,200)}:{}),...(validVisitGroup(t.visitGroup)&&validDate(t.cycleStart)&&validDate(t.cycleDue)?{visitGroup:t.visitGroup}:{}),...(Number.isInteger(t.ruleIndex)&&t.ruleIndex>=0&&t.ruleIndex<100?{ruleIndex:t.ruleIndex}:{}),lat:(t.lat!==null&&t.lat!==''&&Number.isFinite(+t.lat)&&+t.lat>=47&&+t.lat<=56)?+t.lat:null,lon:(t.lon!==null&&t.lon!==''&&Number.isFinite(+t.lon)&&+t.lon>=5&&+t.lon<=16)?+t.lon:null}));
  const objects=raw.objects.filter(o=>o&&String(o.name??'').trim()).slice(0,2000).map(o=>({id:id(o.id),name:str(o.name),categories:objectCats(o),...(Array.isArray(o.turnus)?{turnus:cleanTurnus(o.turnus,objectCats(o))}:{}),city:str(o.city),address:str(o.address),postal:str(o.postal),contact:str(o.contact),phone:str(o.phone),email:str(o.email),note:str(o.note),lat:(o.lat!==null&&o.lat!==''&&Number.isFinite(+o.lat)&&+o.lat>=47&&+o.lat<=56)?+o.lat:null,lon:(o.lon!==null&&o.lon!==''&&Number.isFinite(+o.lon)&&+o.lon>=5&&+o.lon<=16)?+o.lon:null}));
  const materials=raw.materials.filter(m=>m&&String(m.name??'').trim()).slice(0,2000).map(m=>({id:id(m.id),name:str(m.name),qty:Math.max(0,Number(m.qty)||0),unit:str(m.unit),min:Math.max(0,Number(m.min)||0),note:str(m.note)}));
- const meters=raw.meters.filter(m=>m&&validDate(m.date)).slice(0,5000).map(m=>({id:id(m.id),name:str(m.name),objectId:str(m.objectId),kind:str(m.kind),value:Math.max(0,Number(m.value)||0),unit:str(m.unit),date:m.date,note:str(m.note),photos:photos(m.photos),...(/^\d{4}-(0[1-9]|1[0-2])$/.test(String(m.period||''))?{period:m.period}:{}),...(/^[\w-]{1,100}$/.test(String(m.meterKey||''))?{meterKey:m.meterKey}:{}),...Object.fromEntries(['owner','location','serial','previousSerial','register'].filter(k=>typeof m[k]==='string').map(k=>[k,str(m[k]).slice(0,200)])),...(m.dateUnknown===true?{dateUnknown:true}:{}),...(m.isDefinition===true?{isDefinition:true}:{})}));
+ const meters=raw.meters.filter(m=>m&&validDate(m.date)).slice(0,5000).map(m=>({id:id(m.id),name:str(m.name),objectId:str(m.objectId),kind:str(m.kind),value:Math.max(0,Number(m.value)||0),unit:str(m.unit),date:m.date,note:str(m.note),photos:photos(m.photos),...(/^\d{4}-(0[1-9]|1[0-2])$/.test(String(m.period||''))?{period:m.period}:{}),...(/^[\w-]{1,100}$/.test(String(m.meterKey||''))?{meterKey:m.meterKey}:{}),...Object.fromEntries(['owner','location','serial','previousSerial','register'].filter(k=>typeof m[k]==='string').map(k=>[k,str(m[k]).slice(0,200)])),...(m.dateUnknown===true?{dateUnknown:true}:{}),...(m.isDefinition===true?{isDefinition:true}:{}) ,...(m.isDefinition===true&&m.readingRemoved===true?{readingRemoved:true}:{})}));
  const company={...blankCompany()};for(const k of companyFields){if(raw.company&&typeof raw.company[k]==='string')company[k]=str(raw.company[k]).slice(0,200)}
  company.logo=photos([raw.company?.logo])[0]||'';
  const employees=Array.isArray(raw.employees)?raw.employees.filter(x=>x&&String(x.name??'').trim()).slice(0,500).map(x=>({id:id(x.id),name:str(x.name).slice(0,120),email:str(x.email).slice(0,200),position:str(x.position).slice(0,100),phone:str(x.phone).slice(0,80),invitedAt:validDate(x.invitedAt)?x.invitedAt:''})):[];
@@ -489,9 +489,10 @@ function meterGroups(records=state.meters,filter=meterObjectFilter){
  }
  for(const g of grouped.values()){
   const ordered=[...g.records].sort((a,b)=>meterPeriod(a).localeCompare(meterPeriod(b))||a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
-  const root=g.records.find(m=>m.id===g.id)||ordered[0],last=ordered[ordered.length-1],info=meterInfo(root),latest=meterInfo(last);
+  const root=g.records.find(m=>m.id===g.id)||ordered[0],last=ordered.filter(m=>!m.readingRemoved).at(-1)||ordered.at(-1),info=meterInfo(root),latest=meterInfo(last);
   Object.assign(g,{name:root.name,kind:last.kind,unit:last.unit,owner:latest.owner||info.owner,location:latest.location||info.location,serial:latest.serial||info.serial,previousSerial:latest.previousSerial||info.previousSerial,register:latest.register||info.register,root,last});
-  for(const m of ordered)for(const h of meterHistory(m))if(!g.readings.has(h.period))g.readings.set(h.period,h);
+  const removed=new Set(ordered.filter(m=>m.isDefinition&&m.readingRemoved).map(meterPeriod));
+  for(const m of ordered)for(const h of meterHistory(m))if(!removed.has(h.period)&&!g.readings.has(h.period))g.readings.set(h.period,h);
   for(const m of ordered){
    if(m.isDefinition)continue;
    const p=meterPeriod(m),h=g.readings.get(p),i=meterInfo(m);
@@ -557,7 +558,7 @@ function meters(){
  '<div class="meter-tabs" role="group" aria-label="Zähleransicht">'+[['month','Ablesung'],['year','Jahresübersicht'],['photos','Fotos']].map(([k,label])=>btn(label,'meter-tab',meterTab===k?'primary':'','data-tab="'+k+'" aria-pressed="'+(meterTab===k)+'"')).join('')+'</div>'+
  (meterTab==='month'?'<div class="meter-progress"><div><strong>'+done+' von '+gs.length+' erfasst</strong><span>'+e(meterMonthLabel(meterMonth))+'</span></div><div class="meter-progress-bar" role="progressbar" aria-valuenow="'+percent+'" aria-valuemin="0" aria-valuemax="100" aria-label="Ablesefortschritt"><span style="width:'+percent+'%"></span></div></div>':'')+'</section>'+
  (gs.length?meterSections(gs):'<div class="card">'+empty('Keine Zähler','Lege einen festen Zähler für das Objekt an.',btn('＋ Zähler','new-meter','primary'))+'</div>')+
- (gs.length?'<div class="meter-footer-actions">'+btn('Monatliche Ablesung planen','meter-plan')+'<small>Ein Zähler bleibt in einer Zeile. Tippe auf einen Monatswert, um ihn zu erfassen oder zu korrigieren.</small></div>':'');
+ (gs.length?'<div class="meter-footer-actions">'+btn('Monatliche Ablesung planen','meter-plan')+'<small>Ein Zähler bleibt in einer Zeile. Tippe auf einen Monatswert, um ihn zu erfassen, zu korrigieren oder zu löschen.</small></div>':'');
 }
 let workerMeterPeriod=today().slice(0,7),workerMeterView='month';
 function openWorkerMeters(oid){
@@ -572,15 +573,17 @@ function openWorkerMeters(oid){
 }
 function selectedMeter(id,objectId){return meterGroups(state.meters,'all').find(g=>g.id===id&&g.objectId===objectId)}
 function meterDetail(id,objectId){
- const g=selectedMeter(id,objectId);if(!g)return;
- const root=meterInfo(g.root),checks=g.records.filter(m=>m.note).map(m=>'<details><summary>'+e(meterMonthLabel(meterPeriod(m)))+' – Hinweise</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+e(m.note)+'</p></details>').join('');
- mf(g.owner,'<div class="meter-details"><p><b>Objekt:</b> '+e(getObj(g.objectId)?.name||'Ohne Objekt')+'</p><p><b>Standort:</b> '+e(g.location||'–')+'</p><p><b>Aktuelle Zählernummer:</b> '+e(g.serial||g.name)+'</p><p><b>Alte Zählernummer:</b> '+e(g.previousSerial||root.previousSerial||'–')+'</p><p><b>Register:</b> '+e(g.register||'–')+' · '+e(g.kind+' / '+g.unit)+'</p></div>'+checks,btn('Schließen','close-modal')+btn('Ablesung bearbeiten','meter-read','primary',meterAttrs(g,meterMonth)));
+ const g=selectedMeter(id,objectId);if(!g||!meterExportAllowed(objectId))return;
+ const root=meterInfo(g.root),checks=g.records.filter(m=>m.note&&(!m.readingRemoved||m.note.includes('Originalspalten'))).map(m=>'<details><summary>'+e(meterMonthLabel(meterPeriod(m)))+' – Hinweise</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+e(m.note)+'</p></details>').join('');
+ mf(g.owner,'<div class="meter-details"><p><b>Objekt:</b> '+e(getObj(g.objectId)?.name||'Ohne Objekt')+'</p><p><b>Standort:</b> '+e(g.location||'–')+'</p><p><b>Aktuelle Zählernummer:</b> '+e(g.serial||g.name)+'</p><p><b>Alte Zählernummer:</b> '+e(g.previousSerial||root.previousSerial||'–')+'</p><p><b>Register:</b> '+e(g.register||'–')+' · '+e(g.kind+' / '+g.unit)+'</p></div>'+checks,(adminCalendarAccess()?btn('Zähler löschen','meter-remove-group','danger',meterAttrs(g)):'')+btn('Schließen','close-modal')+btn('Ablesung bearbeiten','meter-read','primary',meterAttrs(g,meterMonth)));
 }
 function meterBuildReading(g,p,value,date,serial,note,photos){
- const existing=meterReading(g,p)?.record,info=meterInfo(g.root),b=existing||{};
+ const existing=meterReading(g,p)?.record||g.records.find(m=>m.isDefinition&&m.readingRemoved&&meterPeriod(m)===p),info=meterInfo(g.root),b=existing||{};
+ if(existing?.readingRemoved&&existing.note?.includes('Originalspalten')&&!note.includes(existing.note))note=existing.note+(note?'\nKorrektur: '+note:'');
  const preceding=[...g.readings.values()].filter(r=>r.period<p&&r.serial).sort((a,b)=>b.period.localeCompare(a.period))[0];
  const previous=preceding?.serial||g.serial;
  const r={...b,id:existing?.id||uid(),meterKey:existing?.id===g.id?'':g.id,name:g.name,objectId:g.objectId,kind:g.kind,unit:g.unit,period:p,value,date:date||p+'-01',dateUnknown:!date,owner:g.owner,location:g.location,serial:serial||'',previousSerial:serial&&previous&&meterSerialNorm(serial)!==meterSerialNorm(previous)?previous:b.previousSerial||g.previousSerial||info.previousSerial||'',register:g.register,note,photos};
+ delete r.isDefinition;delete r.readingRemoved;
  if(!r.meterKey)delete r.meterKey;
  if(!r.dateUnknown)delete r.dateUnknown;
  // Existing source documentation stays intact, even when the monthly value is corrected.
@@ -593,18 +596,54 @@ function meterApplyRecords(records,message){
  if(!persist()){state.meters=old;return}modal.close();render();notify(message);
 }
 function meterWriteAllowed(oid){return meterExportAllowed(oid)&&(!window.Cloud?.configured||Cloud.can('meters'));}
+// A removed month stays empty even if the historical import also contains its value.
+function meterRemovalRecords(g,p){
+ const reading=meterReading(g,p);if(!reading)return [];
+ const original=g.records.filter(m=>!m.isDefinition&&meterPeriod(m)===p);
+ const targets=original.length?original:[meterBuildReading(g,p,0,'',reading.serial,'',[])];
+ return targets.map(m=>({...m,...meterInfo(m),note:m.note?.includes('Originalspalten')?m.note:'',period:p,value:0,photos:[],isDefinition:true,readingRemoved:true}));
+}
+function meterGroupFingerprint(g){return JSON.stringify([...g.records].sort((a,b)=>a.id.localeCompare(b.id)))}
+function meterRemoveReading(id,objectId,p){
+ const g=selectedMeter(id,objectId),r=g&&meterReading(g,p);if(!r||!validMeterMonth(p)||!meterWriteAllowed(objectId))return;
+ const fingerprint=meterGroupFingerprint(g),account=window.Cloud?.currentEmail?.()||'';
+ const summary=e(g.owner)+' · '+e(getObj(g.objectId)?.name||L('Ohne Objekt'))+'<br>'+e(meterMonthLabel(p)+' · '+meterNum(r.value)+' '+g.unit)+(r.serial?'<br>'+e(r.serial):'');
+ mf(L('Ablesung löschen?'),'<form id="meter-remove-reading-form"><div class="notice"><strong>'+summary+'</strong></div><p>'+e(L('Nur dieser Monatswert und die zugehörigen Fotos werden aus der Übersicht entfernt. Der Zähler und alle übrigen Monate bleiben erhalten.'))+'</p>'+(r.duplicates?'<p>'+e(L('Für diesen Monat gibt es mehrere Ablesungen. Alle werden entfernt.'))+'</p>':'')+'</form>',btn(L('Abbrechen'),'meter-read','',meterAttrs(g,p))+'<button type="submit" class="btn danger" form="meter-remove-reading-form">'+e(L('Ablesung löschen'))+'</button>');
+ $('#meter-remove-reading-form').onsubmit=ev=>{
+  ev.preventDefault();const current=selectedMeter(id,objectId);
+  if(!current||!meterWriteAllowed(objectId)||account!==(window.Cloud?.currentEmail?.()||'')||meterGroupFingerprint(current)!==fingerprint){notify(L('Die Daten haben sich geändert. Bitte erneut öffnen.'));return;}
+  meterApplyRecords(meterRemovalRecords(current,p),L('Ablesung entfernt.'));
+ };
+}
+function meterGroupDeleteReady(){return !window.Cloud?.configured||Cloud.reportReady?.()===true}
+function meterRemoveGroup(id,objectId){
+ if(!adminCalendarAccess())return;
+ const g=selectedMeter(id,objectId);if(!g)return;
+ if(!meterGroupDeleteReady()){notify('Bitte zuerst alle Änderungen synchronisieren.');return;}
+ if(g.records.length>100){notify('Dieser Zähler enthält mehr als 100 Datensätze. Bitte wende dich an die Administration für eine sichere Sammellöschung.');return;}
+ const fingerprint=meterGroupFingerprint(g),account=window.Cloud?.currentEmail?.()||'';
+ mf('Zähler vollständig löschen?','<form id="meter-remove-group-form"><div class="notice"><strong>'+e(g.owner)+' · '+e(getObj(g.objectId)?.name||'Ohne Objekt')+'</strong><p>'+e(g.serial||g.name)+'</p></div><p>Dieser Zähler mit '+g.readings.size+' Monatswerten und allen zugehörigen Fotos wird dauerhaft entfernt. Andere Zähler bleiben erhalten.</p><label><input type="checkbox" name="confirmRemoval" required> Ich möchte diesen Zähler vollständig löschen.</label></form>',btn('Abbrechen','meter-detail','',meterAttrs(g))+'<button type="submit" class="btn danger" form="meter-remove-group-form">Zähler endgültig löschen</button>');
+ const form=$('#meter-remove-group-form');
+ form.onsubmit=ev=>{
+  ev.preventDefault();if(!form.elements.confirmRemoval.checked||!adminCalendarAccess()||!meterGroupDeleteReady()||account!==(window.Cloud?.currentEmail?.()||''))return;
+  const current=selectedMeter(id,objectId);
+  if(!current||meterGroupFingerprint(current)!==fingerprint){notify('Die Daten haben sich geändert. Bitte erneut öffnen.');return;}
+  const old=state.meters,ids=new Set(current.records.map(m=>m.id));state.meters=old.filter(m=>!ids.has(m.id));
+  if(!persist()){state.meters=old;return;}modal.close();render();notify('Zähler gelöscht.');
+ };
+}
 function meterFormBack(oid){return employeeActive()?btn(L('Zurück'),'worker-meter-back','','data-object="'+e(oid)+'"'):btn(L('Abbrechen'),'close-modal');}
 function meterReadForm(id,objectId,p){
  const g=selectedMeter(id,objectId);if(!g||!validMeterMonth(p)||!meterWriteAllowed(objectId))return;
  const r=meterReading(g,p),last=[...g.readings.values()].filter(x=>x.period<p&&x.serial).sort((a,b)=>b.period.localeCompare(a.period))[0],old=r?.record,serial=r?r.serial:last?.serial||g.serial;
  const account=window.Cloud?.currentEmail?.()||'';let pics=[...(r?.photos||[])],busy=false;
  const markup=()=>pics.map((photo,i)=>'<div class="photo-tile"><img src="'+photo+'" alt="'+e(L('Zählerfoto'))+' '+(i+1)+'"><button class="btn small" type="button" data-remove-reading-photo="'+i+'">'+e(L('Entfernen'))+'</button></div>').join('');
- mf(L('Ablesung')+' – '+meterMonthLabel(p),'<form id="recordform"><div class="notice"><strong>'+e(g.owner)+'</strong><p>'+e(g.location+' · '+L(g.kind)+' · '+g.unit)+'</p>'+(last?'<p>'+e(L('Vorheriger dokumentierter Stand'))+': '+e(meterNum(last.value)+' '+g.unit+' ('+meterMonthLabel(last.period)+')')+'</p>':'')+'</div>'+inp(L('Zählerstand')+' ('+g.unit+')','value',r?.value??'','number','required min="0" step="any" inputmode="decimal"')+inp(L('Ablesedatum (optional)'),'date',r?.date||(p===today().slice(0,7)?today():''),'date')+inp(L('Zählernummer (bei Wechsel ändern)'),'serial',serial,'text','maxlength="100"')+'<div id="reading-warning" class="meter-alert" role="status"></div>'+ta(L('Bemerkungen / Zählerwechsel'),'note',old?.note||'','rows="3"')+'<label>'+e(L('Zählerfotos (bis zu 4)'))+'</label><div class="meter-file-row"><label class="btn" for="reading-camera">'+e(L('Kamera öffnen'))+'</label><input id="reading-camera" type="file" accept="image/*" capture="environment" class="sr-only"><label class="btn" for="reading-files">'+e(L('Fotos auswählen'))+'</label><input id="reading-files" type="file" accept="image/*" multiple class="sr-only"></div><div class="photo-grid" id="reading-preview">'+markup()+'</div></form>',meterFormBack(objectId)+'<button type="submit" class="btn primary" form="recordform">'+e(L('Speichern'))+'</button>');
- const f=$('#recordform'),preview=$('#reading-preview'),save=modal.querySelector('[form="recordform"]');
+ mf(L('Ablesung')+' – '+meterMonthLabel(p),'<form id="recordform"><div class="notice"><strong>'+e(g.owner)+'</strong><p>'+e(g.location+' · '+L(g.kind)+' · '+g.unit)+'</p>'+(last?'<p>'+e(L('Vorheriger dokumentierter Stand'))+': '+e(meterNum(last.value)+' '+g.unit+' ('+meterMonthLabel(last.period)+')')+'</p>':'')+'</div>'+inp(L('Zählerstand')+' ('+g.unit+')','value',r?.value??'','number','required min="0" step="any" inputmode="decimal"')+inp(L('Ablesedatum (optional)'),'date',r?.date||(p===today().slice(0,7)?today():''),'date')+inp(L('Zählernummer (bei Wechsel ändern)'),'serial',serial,'text','maxlength="100"')+'<div id="reading-warning" class="meter-alert" role="status"></div>'+ta(L('Bemerkungen / Zählerwechsel'),'note',old?.note||'','rows="3"')+'<label>'+e(L('Zählerfotos (bis zu 4)'))+'</label><div class="meter-file-row"><label class="btn" for="reading-camera">'+e(L('Kamera öffnen'))+'</label><input id="reading-camera" type="file" accept="image/*" capture="environment" class="sr-only"><label class="btn" for="reading-files">'+e(L('Fotos auswählen'))+'</label><input id="reading-files" type="file" accept="image/*" multiple class="sr-only"></div><div class="photo-grid" id="reading-preview">'+markup()+'</div></form>',(r?btn(L('Ablesung löschen'),'meter-remove-reading','danger',meterAttrs(g,p)):'')+meterFormBack(objectId)+'<button type="submit" class="btn primary" form="recordform">'+e(L('Speichern'))+'</button>');
+ const f=$('#recordform'),preview=$('#reading-preview'),save=modal.querySelector('[form="recordform"]'),remove=modal.querySelector('[data-action="meter-remove-reading"]');
  const warning=()=>{const v=f.elements.value.value,s=f.elements.serial.value;$('#reading-warning').textContent=last&&s&&meterSerialNorm(s)!==meterSerialNorm(last.serial)?L('Zählerwechsel – kein Verbrauch über den Wechsel berechnet.'):last&&v!==''&&+v<last.value?L('Achtung: Stand ist niedriger als zuvor. Zählernummer oder Eingabe prüfen.'):'';};
  f.addEventListener('input',warning);warning();
  preview.onclick=ev=>{const b=ev.target.closest('[data-remove-reading-photo]');if(b&&!busy){pics.splice(+b.dataset.removeReadingPhoto,1);preview.innerHTML=markup()}};
- const load=async ev=>{if(busy)return;busy=true;save.disabled=true;const files=[...ev.target.files];if(files.length>4-pics.length)notify(L('Maximal 4 Fotos pro Ablesung.'));for(const file of files.slice(0,4-pics.length)){try{pics.push(await compressPhoto(file))}catch{notify(L('Foto konnte nicht gelesen werden.'))}}preview.innerHTML=markup();ev.target.value='';busy=false;save.disabled=false;};
+ const load=async ev=>{if(busy)return;busy=true;save.disabled=true;if(remove)remove.disabled=true;const files=[...ev.target.files];if(files.length>4-pics.length)notify(L('Maximal 4 Fotos pro Ablesung.'));for(const file of files.slice(0,4-pics.length)){try{pics.push(await compressPhoto(file))}catch{notify(L('Foto konnte nicht gelesen werden.'))}}preview.innerHTML=markup();ev.target.value='';busy=false;save.disabled=false;if(remove)remove.disabled=false;};
  $('#reading-camera').onchange=load;$('#reading-files').onchange=load;
  f.onsubmit=ev=>{ev.preventDefault();if(busy||account!==(window.Cloud?.currentEmail?.()||'')||!meterWriteAllowed(objectId))return;const d=Object.fromEntries(new FormData(f));if(d.value===''||!Number.isFinite(+d.value)||+d.value<0||(d.date&&!validDate(d.date)))return;
   if(last&&meterSerialNorm(d.serial)===meterSerialNorm(last.serial)&&+d.value<last.value&&!confirm(L('Der Stand ist niedriger als zuvor. Trotzdem speichern?')))return;
@@ -1005,11 +1044,13 @@ document.addEventListener('click',ev=>{
  case 'meter-prev':case 'meter-next':meterMonth=meterMove(meterMonth,(a==='meter-prev'?-1:1)*(meterTab==='year'?12:1));render();break;
  case 'meter-read':meterReadForm(id,b.dataset.object,b.dataset.period);break;
  case 'meter-detail':meterDetail(id,b.dataset.object);break;
+ case 'meter-remove-reading':meterRemoveReading(id,b.dataset.object,b.dataset.period);break;
+ case 'meter-remove-group':meterRemoveGroup(id,b.dataset.object);break;
  case 'meter-bulk':meterBulk(b.dataset.object);break;
  case 'meter-plan':meterPlan();break;
  case 'object-meters':if(getObj(id)&&meterExportAllowed(id)){meterReturn=null;meterObjectFilter=id;meterTab='month';modal.close();page='meters';render();}break;
  case 'meter-scan':openMeterScan(b.dataset.object||'',b.dataset.period||meterMonth);break;case 'meter-scan-manual':scanManual();break;
- case 'meter-export':meterExportDialog(b.dataset.object||meterObjectFilter,b.dataset.period||meterMonth);break;case 'view-meter-photo':{const m=state.meters.find(t=>t.id===id),p=m?.photos?.[+b.dataset.index];if(p)mf('Zählerfoto','<img class="meter-photo-full" src="'+p+'" alt="Zählerfoto">',btn('Schließen','close-modal'));break;}case 'new-meter':meterForm();break;case 'edit-meter':meterForm(id);break;case 'delete-meter':if(confirm('Zählerstand löschen?')){state.meters=state.meters.filter(m=>m.id!==id);modal.close();commit('Zählerstand gelöscht.')}break;
+ case 'meter-export':meterExportDialog(b.dataset.object||meterObjectFilter,b.dataset.period||meterMonth);break;case 'view-meter-photo':{const m=state.meters.find(t=>t.id===id),p=m?.photos?.[+b.dataset.index];if(p)mf('Zählerfoto','<img class="meter-photo-full" src="'+p+'" alt="Zählerfoto">',btn('Schließen','close-modal'));break;}case 'new-meter':meterForm();break;case 'edit-meter':meterForm(id);break;case 'delete-meter':{const m=state.meters.find(t=>t.id===id),g=m&&meterGroups(state.meters,m.objectId||'none').find(g=>g.records.some(t=>t.id===id));if(g){if(m.isDefinition)meterRemoveGroup(g.id,g.objectId);else meterRemoveReading(g.id,g.objectId,meterPeriod(m));}break;}
  case 'close-modal':modal.close();break;
  case 'view-photo':{let t=getJob(id),p=t?.photos[+b.dataset.index];if(p)mf('Auftragsfoto','<img style="max-width:100%;max-height:70vh;display:block;margin:auto" src="'+p+'" alt="Auftragsfoto">',btn('Zurück','detail-job','','data-id="'+e(id)+'"'));break}
  case 'toggle-theme':state.prefs.dark=!state.prefs.dark;commit('Design geändert.');break;case 'toggle-tiles':state.prefs.tiles=!state.prefs.tiles;commit(state.prefs.tiles?'Straßenkarte aktiviert.':'Schematische Karte aktiviert.');break;

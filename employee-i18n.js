@@ -57,6 +57,15 @@ Object.assign(dictionary,{
  'Die Zählernummer ist anders. Zählerwechsel bestätigen?':['Meter number differs. Confirm meter replacement?','رقم العداد مختلف. تأكد بلي تبدل العداد؟'],
  'Bereits 4 Fotos vorhanden. Das letzte Foto ersetzen?':['There are already 4 photos. Replace the last photo?','كاينين 4 تصاور. تبدل التصويرة اللخرا؟']
 });
+Object.assign(dictionary,{
+ 'Ablesung löschen':['Delete reading','حيد القراءة'],
+ 'Ablesung löschen?':['Delete reading?','واش تحيد القراءة؟'],
+ 'Nur dieser Monatswert und die zugehörigen Fotos werden aus der Übersicht entfernt. Der Zähler und alle übrigen Monate bleiben erhalten.':['Only this monthly reading and its photos will be removed. The meter and all other months remain.','غادي تتحيد غير قراءة هاد الشهر والتصاور ديالها. العداد والشهور الخرين غادي يبقاو.'],
+ 'Für diesen Monat gibt es mehrere Ablesungen. Alle werden entfernt.':['There are multiple readings for this month. All will be removed.','كاينين بزاف ديال القراءات فهاد الشهر. كاملين غادي يتحيدو.'],
+ 'Die Daten haben sich geändert. Bitte erneut öffnen.':['The data changed. Please open again.','المعلومات تبدلات. عاود حل الصفحة.'],
+ 'Ablesung entfernt.':['Reading removed.','تحيدات القراءة.'],
+ 'Ohne Objekt':['No property','بلا مكان']
+});
 const text=(s)=>{const l=root.Workflow?.language?.();return root.Cloud?.canAdmin?.()||!l||l==='de'?s:dictionary[s]?.[l==='en'?0:1]||s;};
 root.EmployeeText={text,dictionary};
 })(window);
