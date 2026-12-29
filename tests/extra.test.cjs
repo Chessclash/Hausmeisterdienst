@@ -48,3 +48,9 @@ test('older Firebase rules keep extra feature disabled; scoped query and server 
  // Lightweight delimiter check, not a Firebase compiler.
  const stripped=rules.replace(/\/\/[^\n]*/g,'').replace(/'[^']*'/g,'');const stack=[];for(const c of stripped){if('([{'.includes(c))stack.push(c);else if(')]}'.includes(c))assert.equal(stack.pop(),{')':'(',']':'[','}':'{'}[c]);}assert.equal(stack.length,0);
 });
+
+test('direct report shortcuts preselect extra visit or normal calendar note',()=>{
+ const f=fixture();assert.equal(f.extra.openNew(date,'A','Kalendernotiz'),true);assert.match(f.api.body,/value="Kalendernotiz" selected/);assert.match(f.api.body,/value="A" selected/);
+ assert.equal(f.extra.openNew(date,'A','Zusatzeinsatz'),true);assert.match(f.api.body,/value="Zusatzeinsatz" selected/);
+ assert.equal(fixture(false,false).extra.openNew(date,'A','Kalendernotiz'),false);
+});

@@ -1,7 +1,7 @@
 /* Offline shell for public GitHub Pages installation; no external traffic or user data cached. */
 const PREFIX='auftrag-objekt-mobile-'+new URL(self.registration.scope).pathname+':';
-const CACHE=PREFIX+'v14-calendar-extra';
-const FILES=['./index.html','./style.css?v=workflow14','./app.js?v=workflow14','./extra.js?v=workflow14','./meter-ocr.js?v=workflow14','./vendor/ocr/tesseract.min.js','./vendor/ocr/worker.min.js','./workflow.js?v=workflow14','./firebase-config.js','./cloud.js?v=workflow14','./offline.js?v=workflow14','./employee-i18n.js?v=workflow14','./chat.js?v=workflow14','./qr.js','./meter-pdf.js?v=workflow14','./manifest.webmanifest','./icon.svg','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
+const CACHE=PREFIX+'v15-employee-navigation';
+const FILES=['./index.html','./style.css?v=workflow15','./app.js?v=workflow15','./extra.js?v=workflow15','./meter-ocr.js?v=workflow15','./vendor/ocr/tesseract.min.js','./vendor/ocr/worker.min.js','./workflow.js?v=workflow15','./firebase-config.js','./cloud.js?v=workflow15','./offline.js?v=workflow15','./employee-i18n.js?v=workflow15','./chat.js?v=workflow15','./qr.js','./meter-pdf.js?v=workflow15','./manifest.webmanifest','./icon.svg','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
 const urls=FILES.map(f=>new URL(f,self.registration.scope).href);
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(urls))));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(PREFIX)&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
