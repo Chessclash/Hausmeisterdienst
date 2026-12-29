@@ -478,3 +478,15 @@ button.wf-object{text-align:start;display:flex;flex-direction:row;align-items:ce
 .visit-more-body .wf-order-controls>span{width:100%;font-size:12px;text-align:center;color:var(--wf-muted)}
 .visit-more summary:focus-visible,.visit-primary-actions>button:focus-visible,.visit-secondary-actions>button:focus-visible{outline:2px solid #c18b27;outline-offset:2px}
 .wf-secondary-actions .wf-btn{min-height:44px}
+
+/* Object-scoped inventory and stock: compact, readable on phones and tablets. */
+.wf-report-tile.inventory .wf-report-symbol{background:#e8e7f2;color:#514478}
+.wf-report-tile.inventory{border-color:var(--wf-border,#dce2e6)}
+.wf-inventory-sections{display:grid;gap:8px;margin:12px 0}
+.wf-inventory-qty{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:10px}
+.wf-inventory-admin-filter{display:grid;gap:8px}
+.wf-inventory-admin-filter label{display:grid;gap:5px;font-weight:650;font-size:14px}
+.wf-inventory-photos{display:flex;flex-wrap:wrap;gap:8px}
+.wf-inventory-photos .wf-photo{width:120px;height:100px;object-fit:contain}
+#wf-report-free[hidden],#wf-inventory-serial[hidden],#wf-inventory-status[hidden]{display:none}
+@media(max-width:350px){.wf-inventory-qty{grid-template-columns:1fr}}

@@ -247,6 +247,7 @@ service cloud.firestore {
     match /workflow_meta/extra { allow get: if member(); }
     match /workflow_meta/planner { allow get: if member(); }
     match /workflow_meta/cancel_planning { allow get: if member(); }
+    match /workflow_meta/inventory { allow get: if member(); }
     function workflowScope(d) {
       return (d.kind == 'route' && d.assignee == email()) ||
         (assigned(d.objectId) &&
@@ -260,6 +261,27 @@ service cloud.firestore {
         m.role in ['admin','lead','member'] &&
         (m.role == 'admin' || oid in m.get('objectIds',[]) ||
          (oid in t && t[oid] is timestamp && request.time < t[oid]));
+    }
+    // Inventory uses the existing object-scoped device collection. Stock is not a purchase.
+    function inventoryFields(d) {
+      return d.category in ['Inventar','Materialbestand'] &&
+        d.qty.matches('[0-9]{1,6}([.][0-9]{1,3})?') &&
+        d.unit.size() > 0 && !d.urgent &&
+        (d.category != 'Materialbestand' || (d.serial == '' && d.status == 'Einsatzbereit'));
+    }
+    function inventoryCreate(d) {
+      return d.kind == 'device' && assigned(d.objectId) &&
+        d.status == 'Einsatzbereit' && inventoryFields(d);
+    }
+    function linkedInventoryRequest(d) {
+      let ref = /databases/$(database)/documents/workflows/$(d.serial);
+      let item = get(ref).data;
+      return item.kind == 'device' && item.objectId == d.objectId &&
+        ((d.category == 'Material' && item.category == 'Materialbestand') ||
+         (d.category == 'Gerät' && item.category != 'Materialbestand'));
+    }
+    function requestLinkValid(d) {
+      return d.serial == '' || (d.serial.matches('[A-Za-z0-9_-]{1,100}') && linkedInventoryRequest(d));
     }
     function workflowValid(id) {
       let d = request.resource.data;
@@ -283,7 +305,8 @@ service cloud.firestore {
          (d.kind == 'request' && d.category in ['Material','Gerät','Schaden'] &&
           d.status in ['Neu','Bestellt','Erledigt'] && d.date == '' && !d.fixed && d.allowedDates.size() == 0) ||
          (d.kind == 'device' && d.status in ['Einsatzbereit','Defekt','Wartung'] &&
-          d.assignee == '' && d.date == '' && !d.fixed && d.allowedDates.size() == 0) || extraValid(d) || visitValid(d) || routeValid(d));
+          d.assignee == '' && d.date == '' && !d.fixed && d.allowedDates.size() == 0 &&
+          (!(d.category in ['Inventar','Materialbestand']) || inventoryFields(d))) || extraValid(d) || visitValid(d) || routeValid(d));
     }
     function extraValid(d) {
       return d.kind == 'extra' && d.note.size() > 0 &&
@@ -358,9 +381,11 @@ service cloud.firestore {
       allow get: if member() && (admin() || resource == null || workflowScope(resource.data));
       allow list: if member() && (admin() || workflowScope(resource.data));
       allow create: if member() && workflowValid(id) && (request.resource.data.kind == 'route' || workflowObject(request.resource.data)) && request.resource.data.revision == 1 &&
+        (request.resource.data.kind != 'request' || requestLinkValid(request.resource.data)) &&
         ((request.resource.data.kind == 'route' && routeOwner(request.resource.data)) ||
          (request.resource.data.kind == 'visit' && visitCreate(request.resource.data)) ||
          (request.resource.data.kind == 'extra' && extraCreate(request.resource.data)) ||
+         inventoryCreate(request.resource.data) ||
          (!(request.resource.data.kind in ['extra','visit','route']) && ((admin() && (request.resource.data.kind != 'assignment' || assignable(request.resource.data.assignee,request.resource.data.objectId))) ||
          (request.resource.data.kind == 'request' && workflowScope(request.resource.data) &&
           request.resource.data.status == 'Neu'))));

@@ -16,7 +16,7 @@ const source=name=>path.join(__dirname,'..',name);
   const data={company:{name:'Beispielbetrieb'},objects,jobs:[]};
   const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   window.__test={records,writes,notifications:[],badge:2,chatOpens:0};
-  window.Cloud={configured:true,workflowReady:()=>true,extraReady:()=>true,workflowData:()=>records,canAdmin:()=>false,currentEmail:()=>mail,memberName:()=> 'Max',can:()=>true,allowed:id=>id==='A'||id==='B',chatReady:()=>true,chatBadge:()=>window.__test.badge,
+  window.Cloud={configured:true,workflowReady:()=>true,inventoryReady:()=>true,extraReady:()=>true,workflowData:()=>records,canAdmin:()=>false,currentEmail:()=>mail,memberName:()=> 'Max',can:()=>true,allowed:id=>id==='A'||id==='B',chatReady:()=>true,chatBadge:()=>window.__test.badge,
    workflowSave:async(r,rev)=>{writes.push({r,rev});records.push({...r,revision:1});window.Workflow.renderEmployee();return 'queued';},
    openChat:()=>{window.__test.chatOpens++;window.TeamChat.open();window.__test.badge=0;window.Workflow.refreshChatBadge();return true;},chatWatch:cb=>{window.TeamChat.contacts([{mail:'admin@example.test',name:'Büro',admin:true}]);cb([]);return ()=>{}},chatPending:()=>[],chatSend:async()=>{},logout(){}};
   const plus=(d,n)=>{const a=new Date(d+'T12:00:00Z');a.setUTCDate(a.getUTCDate()+n);return a.toISOString().slice(0,10)},start=d=>plus(d,-((new Date(d+'T12:00:00Z').getUTCDay()+6)%7));
@@ -33,26 +33,36 @@ const source=name=>path.join(__dirname,'..',name);
  await nav.getByText('Objekte',{exact:true}).click();
  assert.equal(await page.getByText('Gesperrtes Objekt').count(),0);
  await page.locator('[data-wf="object"][data-id="A"]').click();
- await page.locator('.wf-equipment summary').click();await page.getByText('Rasenmäher A',{exact:true}).waitFor();
+ await page.locator('.wf-equipment summary').first().click();await page.getByText('Rasenmäher A',{exact:true}).waitFor();
  assert.equal(await page.getByText('Sauger B',{exact:true}).count(),0);
  assert.equal(await page.getByText('Gesperrtes Gerät',{exact:true}).count(),0);
  await page.getByRole('button',{name:'Defekt melden'}).click();assert.equal(await page.locator('#wf-form [name=title]').inputValue(),'Rasenmäher A');assert.equal(await page.locator('#wf-form [name=objectId]').inputValue(),'A');
  assert.equal(await page.locator('#wf-form [name=objectId] option[value=B]').count(),0);
- await page.getByRole('button',{name:'Meldung senden'}).click();
+ await page.locator('[name=note]').fill('Akku defekt');await page.getByRole('button',{name:'Meldung senden'}).click();
  assert.equal(await page.evaluate(()=>__test.writes[0].r.category),'Gerät');assert.equal(await page.evaluate(()=>__test.writes[0].r.objectId),'A');
- await nav.getByText('Melden',{exact:true}).click();assert.equal(await page.locator('.wf-report-tile').count(),5);
+ await nav.getByText('Melden',{exact:true}).click();assert.equal(await page.locator('.wf-report-tile').count(),6);
  await page.locator('.wf-report-tile[data-id="Material"]').click();await page.locator('[name=objectId]').selectOption('B');await page.locator('[name=title]').fill('Mülltüten');await page.locator('[name=qty]').fill('2 Rollen');await page.getByRole('button',{name:'Meldung senden'}).click();
  assert.equal(await page.evaluate(()=>__test.writes[1].r.qty),'2 Rollen');assert.equal(await page.evaluate(()=>__test.writes[1].r.category),'Material');
  await page.locator('.wf-report-tile[data-id="Schaden"]').click();await page.locator('[name=objectId]').selectOption('A');await page.locator('[name=title]').fill('Tür beschädigt');await page.getByRole('button',{name:'Meldung senden'}).click();assert.equal(await page.evaluate(()=>__test.writes[2].r.category),'Schaden');
  await page.locator('.wf-report-tile[data-id="Zusatzeinsatz"]').click();assert.equal(await page.locator('[name=category]').inputValue(),'Zusatzeinsatz');await page.locator('[name=objectId]').selectOption('A');await page.locator('[name=qty]').fill('30');await page.locator('[name=note]').fill('Zusatzfahrt');await page.getByRole('button',{name:'Speichern',exact:true}).click();assert.equal(await page.evaluate(()=>__test.writes[3].r.qty),'30');
  await nav.getByText('Melden',{exact:true}).click();await page.locator('.wf-report-tile[data-id="Kalendernotiz"]').click();assert.equal(await page.locator('[name=category]').inputValue(),'Kalendernotiz');assert.equal(await page.locator('#extra-duration').isVisible(),false);await page.locator('[name=objectId]').selectOption('A');await page.locator('[name=note]').fill('Türschlüssel im Büro');await page.getByRole('button',{name:'Speichern',exact:true}).click();assert.equal(await page.evaluate(()=>__test.writes[4].r.status),'Notiz');
- await nav.getByText('Profil',{exact:true}).click();await page.getByRole('button',{name:'English'}).click();await nav.getByText('Report',{exact:true}).click();assert.equal(await page.getByText('Equipment defective',{exact:true}).count(),1);
+ await nav.getByText('Melden',{exact:true}).click();await page.locator('.wf-report-tile[data-id="Inventaraufnahme"]').click();
+ await page.locator('[name=objectId]').selectOption('A');await page.locator('[name=category]').selectOption('Materialbestand');assert.equal(await page.locator('#wf-inventory-serial').isVisible(),false);
+ await page.locator('[name=title]').fill('Müllbeutel');await page.locator('[name=qty]').fill('3');await page.locator('[name=unit]').fill('Rollen');await page.getByRole('button',{name:'Speichern',exact:true}).click();
+ await page.waitForFunction(()=>__test.writes.length===6);assert.equal(await page.evaluate(()=>__test.writes[5].r.category),'Materialbestand');
+ await page.locator('.wf-report-tile[data-id="Material"]').click();await page.locator('[name=objectId]').selectOption('A');await page.locator('[name=itemId]').selectOption({label:'Müllbeutel · Bestand: 3 Rollen'});assert.equal(await page.locator('#wf-report-free').isVisible(),false);
+ await page.locator('[name=objectId]').selectOption('B');assert.equal(await page.locator('[name=itemId]').inputValue(),'');assert.equal(await page.locator('#wf-report-free').isVisible(),true);assert.equal(await page.locator('[name=title]').isEnabled(),true);
+ await page.locator('[name=objectId]').selectOption('A');await page.locator('[name=itemId]').selectOption({label:'Müllbeutel · Bestand: 3 Rollen'});
+ await page.locator('[name=qty]').fill('2');await page.getByRole('button',{name:'Meldung senden'}).click();await page.waitForFunction(()=>__test.writes.length===7);assert.equal(await page.evaluate(()=>__test.writes[6].r.unit),'Rollen');
+ await page.locator('.wf-report-tile[data-id="Gerät"]').click();await page.locator('[name=objectId]').selectOption('A');assert.equal(await page.locator('[name=itemId] option[value=dev_a]').count(),1);assert.equal(await page.locator('[name=itemId] option[value=dev_b]').count(),0);
+ await page.locator('[name=title]').fill('Leuchte defekt');await page.locator('[name=note]').fill('Flur');await page.getByRole('button',{name:'Meldung senden'}).click();await page.waitForFunction(()=>__test.writes.length===8);assert.equal(await page.evaluate(()=>__test.writes[7].r.category),'Schaden');
+ await nav.getByText('Profil',{exact:true}).click();await page.getByRole('button',{name:'English'}).click();await nav.getByText('Report',{exact:true}).click();assert.equal(await page.getByText('Report defect',{exact:true}).count(),1);
  await page.setViewportSize({width:320,height:680});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'narrow screen overflows');
- await page.locator('.wf-nav [data-id="profile"]').click();await page.locator('[data-wf="lang"][data-id="ary"]').click();await page.locator('.wf-nav [data-id="report"]').click();assert.equal(await page.locator('.wf-shell').getAttribute('dir'),'rtl');assert.equal(await page.locator('.wf-report-tile').count(),5);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'RTL overflows');
+ await page.locator('.wf-nav [data-id="profile"]').click();await page.locator('[data-wf="lang"][data-id="ary"]').click();await page.locator('.wf-nav [data-id="report"]').click();assert.equal(await page.locator('.wf-shell').getAttribute('dir'),'rtl');assert.equal(await page.locator('.wf-report-tile').count(),6);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'RTL overflows');
  // Admin panel still supports full device management, independent of employee nav.
  await page.evaluate(()=>{Cloud.canAdmin=()=>true});
- const adminHtml=await page.evaluate(()=>Workflow.adminPanel('2026-12-29'));assert.match(adminHtml,/Geräte/);
+ const adminHtml=await page.evaluate(()=>Workflow.adminPanel('2026-12-29'));assert.match(adminHtml,/Inventar &amp; Material/);
  assert.deepEqual(errors,[]);
- console.log('PASS: mobile navigation, chat and badge, scoped equipment, all five report actions, English / Darija, 320px and admin device panel');
+ console.log('PASS: mobile navigation, chat and badge, scoped equipment, all six report actions, stock entry, linked and free defects, English / Darija, 320px and admin device panel');
  }finally{await browser.close();}
 })().catch(err=>{console.error(err);process.exit(1)});
