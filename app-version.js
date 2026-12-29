@@ -2,7 +2,7 @@
  * A version check never refreshes the UI, changes data, or reloads automatically. */
 (function(root){
 'use strict';
-const version='15.2',released='2026-12-29',build='workflow152';
+const version='15.3',released='2026-12-29',build='workflow153';
 const words={
  de:{title:'App-Informationen',active:'Aktive Version',date:'Veröffentlicht am',check:'Auf Updates prüfen',reload:'Jetzt aktualisieren',idle:'Noch nicht geprüft',checking:'Prüfe auf Updates …',current:'Du nutzt die aktuelle Version.',available:'Version {v} ist verfügbar.',offline:'Offline – Update-Prüfung später möglich.',failed:'Update-Prüfung derzeit nicht möglich.',older:'Server liefert noch eine ältere Version. Bitte später erneut prüfen.',blocked:'Bitte erst Eingaben abschließen und wartende Änderungen synchronisieren. Danach kannst du aktualisieren.'},
  en:{title:'App information',active:'Active version',date:'Released on',check:'Check for updates',reload:'Update now',idle:'Not checked yet',checking:'Checking for updates …',current:'You are using the current version.',available:'Version {v} is available.',offline:'Offline – check for updates later.',failed:'Unable to check for updates right now.',older:'The server is still serving an older version. Check again later.',blocked:'Finish your edits and sync pending changes before updating.'},

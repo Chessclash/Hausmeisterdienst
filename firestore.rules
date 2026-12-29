@@ -223,9 +223,11 @@ service cloud.firestore {
     // Capability probe: a denied read means the client keeps the existing app.
     match /workflow_meta/access { allow get: if member(); }
     match /workflow_meta/extra { allow get: if member(); }
+    match /workflow_meta/planner { allow get: if member(); }
     function workflowScope(d) {
-      return assigned(d.objectId) &&
-        (d.kind == 'device' || (d.kind in ['assignment','request','extra'] && d.assignee == email()));
+      return (d.kind == 'route' && d.assignee == email()) ||
+        (assigned(d.objectId) &&
+         (d.kind == 'device' || (d.kind in ['assignment','request','extra','visit'] && d.assignee == email())));
     }
     function assignable(mail, oid) {
       let path = /databases/$(database)/documents/members/$(mail);
@@ -241,8 +243,8 @@ service cloud.firestore {
       return d.keys().hasOnly(['id','kind','objectId','assignee','title','note','status','date','allowedDates','fixed','category','qty','unit','serial','urgent','photos','createdOn','revision','updatedBy','updatedEmail','updatedAt']) &&
         d.keys().hasAll(['id','kind','objectId','assignee','title','note','status','date','allowedDates','fixed','category','qty','unit','serial','urgent','photos','createdOn','revision','updatedBy','updatedEmail','updatedAt']) &&
         d.id == id && id.matches('[A-Za-z0-9_-]{1,100}') &&
-        d.kind in ['assignment','request','device','extra'] &&
-        d.objectId is string && d.objectId.matches('[A-Za-z0-9_-]{1,100}') &&
+        d.kind in ['assignment','request','device','extra','visit','route'] &&
+        d.objectId is string && ((d.kind == 'route' && d.objectId == '') || (d.kind != 'route' && d.objectId.matches('[A-Za-z0-9_-]{1,100}'))) &&
         d.title is string && d.title.size() > 0 && d.title.size() <= 200 &&
         d.note is string && d.note.size() <= 5000 && d.assignee is string &&
         d.category is string && d.category.size() <= 100 && d.qty is string && d.qty.size() <= 80 &&
@@ -258,7 +260,7 @@ service cloud.firestore {
          (d.kind == 'request' && d.category in ['Material','Gerät','Schaden'] &&
           d.status in ['Neu','Bestellt','Erledigt'] && d.date == '' && !d.fixed && d.allowedDates.size() == 0) ||
          (d.kind == 'device' && d.status in ['Einsatzbereit','Defekt','Wartung'] &&
-          d.assignee == '' && d.date == '' && !d.fixed && d.allowedDates.size() == 0) || extraValid(d));
+          d.assignee == '' && d.date == '' && !d.fixed && d.allowedDates.size() == 0) || extraValid(d) || visitValid(d) || routeValid(d));
     }
     function extraValid(d) {
       return d.kind == 'extra' && d.note.size() > 0 &&
@@ -285,6 +287,46 @@ service cloud.firestore {
           (old.status == 'Freigegeben' && next.status in ['Neu','Abgerechnet']) ||
           (old.status == 'Nicht abrechenbar' && next.status == 'Neu')));
     }
+    // A regular self-planned object visit is not a billable extra and never creates
+    // an assignment for someone else or changes an object's recurring service rules.
+    function visitValid(d) {
+      return d.kind == 'visit' && d.id.matches('visit_[A-Za-z0-9_-]{1,94}') &&
+        d.title == 'Objektbesuch' && d.category == 'Objektbesuch' &&
+        d.assignee.size() > 0 && dateString(d.date) && !d.fixed && !d.urgent &&
+        d.allowedDates.size() == 0 && d.qty == '' && d.unit == '' && d.serial == '' &&
+        d.status in ['Offen','In Arbeit','Erledigt'];
+    }
+    function visitCreate(d) {
+      return (admin() || right('jobs')) && d.assignee == email() &&
+        (admin() || workflowScope(d)) && d.status == 'Offen' &&
+        d.note == '' && d.photos.size() == 0;
+    }
+    function visitUpdate(old, next) {
+      return (admin() || (right('jobs') && workflowScope(old) && workflowScope(next))) &&
+        next.diff(old).affectedKeys().hasOnly(['date','status','note','photos','revision','updatedBy','updatedEmail','updatedAt']) &&
+        (admin() || old.status == next.status ||
+         (old.status == 'Offen' && next.status in ['In Arbeit','Erledigt']) ||
+         (old.status == 'In Arbeit' && next.status == 'Erledigt')) &&
+        (next.date == old.date || (old.status == 'Offen' && next.status == 'Offen'));
+    }
+    // A route has no object reference: it contains only opaque IDs for the
+    // owner's ordered day. The UI intersects these IDs with permitted visits.
+    function routeValid(d) {
+      return d.kind == 'route' && d.objectId == '' && d.title == 'Tagesreihenfolge' &&
+        d.category == 'Tagesreihenfolge' && d.assignee.size() > 0 &&
+        dateString(d.date) && d.status == 'Offen' && !d.fixed && !d.urgent &&
+        d.allowedDates.size() == 0 && d.photos.size() == 0 &&
+        d.qty == '' && d.unit == '' && d.serial == '' &&
+        d.note.matches('[jw]:[A-Za-z0-9_-]{1,100}(,[jw]:[A-Za-z0-9_-]{1,100})*');
+    }
+    function routeOwner(d) {
+      return d.assignee == email() && (admin() || right('jobs') || right('plan')) &&
+        d.id == 'route_' + request.auth.uid + '_' + d.date;
+    }
+    function routeUpdate(old, next) {
+      return routeOwner(old) && routeOwner(next) &&
+        next.diff(old).affectedKeys().hasOnly(['note','revision','updatedBy','updatedEmail','updatedAt']);
+    }
     function workflowObject(d) {
       let objectDoc = 'objects_' + d.objectId;
       return exists(/databases/$(database)/documents/records/$(objectDoc));
@@ -292,16 +334,20 @@ service cloud.firestore {
     match /workflows/{id} {
       allow get: if member() && (admin() || resource == null || workflowScope(resource.data));
       allow list: if member() && (admin() || workflowScope(resource.data));
-      allow create: if member() && workflowValid(id) && workflowObject(request.resource.data) && request.resource.data.revision == 1 &&
-        ((request.resource.data.kind == 'extra' && extraCreate(request.resource.data)) ||
-         (request.resource.data.kind != 'extra' && ((admin() && (request.resource.data.kind != 'assignment' || assignable(request.resource.data.assignee,request.resource.data.objectId))) ||
+      allow create: if member() && workflowValid(id) && (request.resource.data.kind == 'route' || workflowObject(request.resource.data)) && request.resource.data.revision == 1 &&
+        ((request.resource.data.kind == 'route' && routeOwner(request.resource.data)) ||
+         (request.resource.data.kind == 'visit' && visitCreate(request.resource.data)) ||
+         (request.resource.data.kind == 'extra' && extraCreate(request.resource.data)) ||
+         (!(request.resource.data.kind in ['extra','visit','route']) && ((admin() && (request.resource.data.kind != 'assignment' || assignable(request.resource.data.assignee,request.resource.data.objectId))) ||
          (request.resource.data.kind == 'request' && workflowScope(request.resource.data) &&
           request.resource.data.status == 'Neu'))));
       allow update: if member() && workflowValid(id) &&
         request.resource.data.kind == resource.data.kind &&
         request.resource.data.revision == resource.data.revision + 1 &&
-        ((resource.data.kind == 'extra' && extraUpdate(resource.data, request.resource.data)) ||
-         (resource.data.kind != 'extra' && ((admin() && (request.resource.data.kind != 'assignment' || assignable(request.resource.data.assignee,request.resource.data.objectId))) ||
+        ((resource.data.kind == 'route' && routeUpdate(resource.data, request.resource.data)) ||
+         (resource.data.kind == 'visit' && visitUpdate(resource.data, request.resource.data)) ||
+         (resource.data.kind == 'extra' && extraUpdate(resource.data, request.resource.data)) ||
+         (!(resource.data.kind in ['extra','visit','route']) && ((admin() && (request.resource.data.kind != 'assignment' || assignable(request.resource.data.assignee,request.resource.data.objectId))) ||
          (resource.data.kind == 'assignment' && right('jobs') && workflowScope(resource.data) &&
           workflowScope(request.resource.data) &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['date','status','note','photos','revision','updatedBy','updatedEmail','updatedAt']) &&

@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
 // Actual cloud coordinator and render guard, with manually delivered server snapshots.
 // Deliberately no Firebase project or production data is used.
-function fixture({deny=false}={}){
+function fixture({deny=false,denyPlanner=false}={}){
  const nodes=new Map(),renders=[],events=[],listeners=[],resets=[];
  const node=id=>{if(!nodes.has(id))nodes.set(id,{hidden:true,inert:true,innerHTML:'',open:false,close(){this.open=false;},remove(){},querySelector(){return null;}});return nodes.get(id)};
  const app=node('app'),gate=node('cloud-gate');
@@ -13,7 +13,7 @@ function fixture({deny=false}={}){
  const ctx=vm.createContext(window);
  const sdk={
   collection:(_,name)=>({name}),doc:(_,name,id)=>({name,id}),where:(field,op,value)=>({field,op,value}),query:(col,...filters)=>({...col,filters}),
-  getDocFromServer:async ref=>{if(deny&&ref.name==='workflow_meta'&&ref.id==='access')throw Object.assign(Error('deny'),{code:'permission-denied'});return {exists:()=>false};},
+  getDocFromServer:async ref=>{if(ref.name==='workflow_meta'&&(deny&&ref.id==='access'||denyPlanner&&ref.id==='planner'))throw Object.assign(Error('deny'),{code:'permission-denied'});return {exists:()=>false};},
   getDocsFromServer:async()=>({docs:[]}),setDoc:async()=>{},serverTimestamp:()=>0,
   onSnapshot(ref,options,next,error){const l={ref,next,error,active:true};listeners.push(l);return ()=>{l.active=false;}}};
  const adapter={clear(){window.state=state();window.render();},prefs:()=>({}),normalize:s=>s,set(s){window.state=s;events.push('set');window.render()},refresh(){window.render()},isEditing:()=>false,notify(){}};
@@ -69,4 +69,15 @@ test('update restart guard blocks writes, unsynced outbox, recovery and dialogs'
  for(const k of ['pending','workflowPending','draining','queueHold','failure']){block(k,true);assert.equal(guard(),false,k);block(k,false);assert.equal(guard(),true,k);}
  block('queue',{entries:[{}]});assert.equal(guard(),false);block('queue',{entries:[]});assert.equal(guard(),true);
  f.window.document.getElementById('modal').open=true;assert.equal(guard(),false);
+});
+
+test('new capability listens only for own route and visits within each authorized object; old rules keep existing session usable',async()=>{
+ const f=fixture();await f.signIn('member',['A']);const q=f.listeners.filter(l=>l.active&&l.ref.name==='workflows').map(l=>l.ref.filters);
+ const get=kind=>q.find(filters=>filters.some(x=>x.field==='kind'&&x.value===kind));
+ assert.deepEqual(Array.from(get('route'),x=>[x.field,x.value]),[['kind','route'],['assignee','worker@example.test']]);
+ assert.deepEqual(Array.from(get('visit'),x=>[x.field,x.value]),[['kind','visit'],['objectId','A'],['assignee','worker@example.test']]);
+ f.deliver('records');f.deliver('workflows');ready(f);assert.equal(f.window.Cloud.plannerReady(),true);
+ const old=fixture({denyPlanner:true});await old.signIn();old.deliver('records');old.deliver('workflows');ready(old);
+ assert.equal(old.window.Cloud.plannerReady(),false);
+ assert.equal(old.listeners.filter(l=>l.ref.name==='workflows'&&l.ref.filters.some(x=>x.value==='route'||x.value==='visit')).length,0);
 });
