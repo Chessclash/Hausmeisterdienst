@@ -143,3 +143,12 @@ test('guards protect proof and completion; server scopes deletions to own open s
  assert.match(rules,/member\(\) && resource.data.kind == 'visit' && workflowScope\(resource.data\)[\s\S]*?resource.data.status == 'Offen'/);
  assert.match(rules,/match \/workflow_meta\/cancel_planning/);
 });
+test('direct meter shortcut from employee calendar and appointment detail uses object and day; refuses revoked or unrelated object',()=>{
+ const f=fixture(),calls=[];f.api.openCalendarMeters=(id,d)=>calls.push([id,d]);
+ f.records.push(f.record({date:'2026-12-28'}));f.W.renderEmployee();
+ assert.match(f.app.innerHTML,/data-wf="calendar-meter" data-id="A" data-date="2026-12-28"/);
+ f.click('calendar-meter','A',{date:'2026-12-28'});assert.deepEqual(calls,[['A','2026-12-28']]);
+ f.click('calendar-meter','C',{date:'2026-12-28'});f.click('calendar-meter','unknown',{date:'2026-12-28'});assert.equal(calls.length,1);
+ f.click('assignment-detail','task1');assert.match(f.api.dialog.foot,/data-wf="calendar-meter" data-id="A"/);
+ f.records[0].status='Erledigt';f.W.renderEmployee();assert.match(f.app.innerHTML,/data-wf="calendar-meter" data-id="A"/);
+});

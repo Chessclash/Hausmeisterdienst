@@ -42,3 +42,29 @@ test('third-party OCR scripts are local and core is version-pinned; no OCR API u
  const js=read('meter-ocr.js');assert.match(js,/tesseract\.js-core@7\.0\.0/);assert.match(js,/worker\.recognize\(file\)/);assert.doesNotMatch(js,/fetch\(/);
  assert.ok(fs.existsSync(require('node:path').join(__dirname,'../vendor/ocr/worker.min.js')));
 });
+test('calendar meter navigation selects the exact object and month, returns to original admin view and refuses inaccessible objects',()=>{
+ const calls=[],obj=id=>['A','B'].includes(id)?{id,name:id}:null,cloud={configured:true,canAdmin:()=>true,allowed:id=>id==='A'},ctx=vm.createContext({window:{Cloud:cloud,scrollY:240,scrollTo:v=>calls.push(['scroll',v.top])},Cloud:cloud,getObj:obj,today:()=> '2026-12-29',validDate:d=>/^\d{4}-\d{2}-\d{2}$/.test(d),modal:{close:()=>calls.push(['close'])},render:()=>calls.push(['render']),navTo:p=>calls.push(['nav',p]),openWorkerMeters:id=>calls.push(['worker',id])});
+ vm.runInContext("let page='calendar',meterReturn=null,meterObjectFilter='all',meterMonth='2026-12',meterTab='year',workerMeterPeriod='2026-12',workerMeterView='photos';"+app.slice(app.indexOf('function openCalendarMeters('),app.indexOf('function meters(){'))+app.slice(app.indexOf('function meterExportAllowed('),app.indexOf('function meterExportDialog(')),ctx);
+ assert.equal(ctx.openCalendarMeters('A','2027-01-03'),true);assert.equal(vm.runInContext('page',ctx),'meters');assert.equal(vm.runInContext('meterObjectFilter',ctx),'A');assert.equal(vm.runInContext('meterMonth',ctx),'2027-01');assert.equal(vm.runInContext('meterTab',ctx),'month');
+ ctx.returnFromMeters();assert.deepEqual(calls.slice(-2),[['nav','calendar'],['scroll',240]]);
+ cloud.canAdmin=()=>false;
+ assert.equal(ctx.openCalendarMeters('B','2027-01-03'),false);assert.equal(ctx.openCalendarMeters('missing','2027-01-03'),false);
+ assert.equal(ctx.openCalendarMeters('A','2027-01-03'),true);assert.equal(vm.runInContext('workerMeterPeriod',ctx),'2027-01');assert.equal(vm.runInContext('workerMeterView',ctx),'month');assert.deepEqual(calls.at(-1),['worker','A']);
+});
+test('employee meter view has correctly encoded scoped PDF, manual and scan controls; read-only role cannot edit',()=>{
+ let form,canWrite=true;const g={owner:'Alpha Strom',location:'Keller',unit:'kWh',id:'M',serial:'SER-A',readings:new Map([['2026-11',{value:100}]])};
+ const cloud={allowed:id=>id==='A',can:()=>canWrite},ctx=vm.createContext({Cloud:cloud,Workflow:{t:k=>k,locale:()=> 'de-DE'},getObj:id=>({id,name:'Haus '+id}),meterGroups:()=>[g],state:{meters:[]},workerMeterPeriod:'2026-12',workerMeterView:'month',meterMove:()=> '2026-11',meterConsumption:()=>({}),meterAttrs:(g,p)=>'data-id="'+g.id+'" data-object="A" data-period="'+p+'"',e:s=>String(s??''),L:s=>s,btn:(label,action,cl,attrs='')=>'<button data-action="'+action+'" '+attrs+'>'+label+'</button>',mf:(title,body,foot)=>{form={title,body,foot}},document:{getElementById:()=>({})},modal:{querySelectorAll:()=>[]},validMeterMonth:()=>true});
+ vm.runInContext(app.slice(app.indexOf('function openWorkerMeters('),app.indexOf('function selectedMeter(')),ctx);
+ ctx.openWorkerMeters('A');assert.match(form.foot,/data-action="meter-export" data-object="A" data-period="2026-12"/);assert.match(form.foot,/data-action="meter-scan" data-object="A" data-period="2026-12"/);assert.match(form.foot,/data-action="meter-bulk" data-object="A"/);assert.match(form.body,/aria-label="readMeter · Alpha Strom/);
+ canWrite=false;ctx.openWorkerMeters('A');assert.doesNotMatch(form.foot,/meter-scan|meter-bulk/);assert.match(form.foot,/meter-export/);assert.match(form.body,/data-period="2026-12" aria-label="[^"]+" disabled/);
+ const prior=form;ctx.openWorkerMeters('B');assert.equal(form,prior);
+});
+test('admin direct shortcut is attached to planned object, including finished visits, but never a free order without object',()=>{
+ const ctx=vm.createContext({getObj:id=>id==='A'?{name:'Objekt A'}:null,e:s=>String(s??''),btn:(l,a,c,attrs)=>'<button data-action="'+a+'" '+attrs+'>'+l+'</button>',badge:s=>s,staffName:()=> 'Max',statusClass:()=>'',canRemoveCalendarGroup:()=>false});
+ vm.runInContext(app.slice(app.indexOf('function calendarMeterButton('),app.indexOf('function calendarDayRows(')),ctx);
+ for(const type of ['job','visit-group','assignment','visit'])for(const status of ['Offen','Erledigt']){
+ const html=ctx.plannerTile({type,id:'J',objectId:'A',date:'2027-01-03',status,title:'Reinigung',services:'Reinigung',assignee:'max@example.test'});
+ assert.match(html,/data-action="calendar-meters" data-object="A" data-date="2027-01-03"/);
+ }
+ assert.doesNotMatch(ctx.plannerTile({type:'job',id:'J',objectId:'',date:'2027-01-03',status:'Offen',title:'Freier Auftrag',services:'Sonstiges'}),/calendar-meters/);
+});

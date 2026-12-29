@@ -438,3 +438,21 @@ button.wf-object{text-align:start;display:flex;flex-direction:row;align-items:ce
 .admin-planner-controls .planner-day-tab small{font-size:11px}
 @media(min-width:1050px){.admin-calendar-layout:has(.admin-pool[open]){grid-template-columns:minmax(0,1.8fr) minmax(270px,1fr)}}
 @media(max-width:650px){.admin-focus{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.admin-focus-card{min-height:99px;padding:12px}.admin-focus-card>strong{font-size:28px}.admin-shortcuts{grid-template-columns:1fr;gap:8px}.admin-shortcuts button{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center}.admin-home,.admin-calendar-layout{gap:12px}.admin-day-panel,.admin-today{padding:12px}.admin-planner-controls{padding:10px}.admin-planner-controls .planner-nav{gap:6px}.admin-planner-controls .admin-date-nav{margin-left:0;flex:1;justify-content:center;order:3;min-width:60%}.admin-planner-controls .admin-other-views{margin-left:auto}.admin-planner-controls .planner-day-tab small{font-size:10px}.admin-planner-controls .planner-days{gap:3px}.admin-planner-controls .planner-day-tab{min-height:69px}.admin-day-head .btn{min-height:44px;font-size:13px;white-space:nowrap}.admin-day-head h2{font-size:17px}.admin-person-group .planner-tile-meta .btn{min-height:44px}.admin-planner-controls .planner-day-tab small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+
+/* 15.5: Direct object actions and compact planner filters. */
+.planner-tile-meta .calendar-meter-action,.wf-visit-actions .wf-calendar-meter{border-color:#86aab7;background:#eff7fa;color:#174a5d;font-weight:700;min-height:44px}
+.wf-visit-actions .wf-calendar-meter{margin-inline-end:auto}
+.planner-tile-meta .calendar-meter-action:hover,.wf-visit-actions .wf-calendar-meter:hover{background:#dceef4}
+.darkmode .planner-tile-meta .calendar-meter-action,.darkmode .wf-visit-actions .wf-calendar-meter{background:#264853;color:#d9f3fb;border-color:#6292a1}
+.admin-quick-filters{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-top:8px}
+.admin-quick-filters>.planner-filter{flex:1;min-width:175px;max-width:320px}
+.admin-quick-filters>.planner-filter-wrap{flex:1;margin:0;min-width:150px}
+.admin-quick-filters .planner-toolbar{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+.admin-quick-filters .planner-toolbar>.btn{grid-column:1/-1;justify-self:start}
+.planner-pick-more{margin:0 0 7px;padding:4px 10px 6px;border:1px solid var(--line);border-radius:8px;color:var(--muted)}
+.planner-pick-more>summary{padding:7px 0;cursor:pointer;font-size:13px;font-weight:650}
+.meter-calendar-return{margin:0 0 12px}
+.meter-calendar-return .btn{min-height:44px}
+.worker-meter-scroll .meter-table .meter-name-col{min-width:130px;max-width:170px;width:130px}
+.worker-meter-scroll .meter-cell-button:disabled{cursor:default;opacity:.8}
+@media(max-width:650px){.admin-quick-filters{gap:7px}.admin-quick-filters>.planner-filter{min-width:140px}.admin-quick-filters>.planner-filter-wrap{min-width:110px}.admin-quick-filters .planner-toolbar{grid-template-columns:minmax(0,1fr)}.wf-visit-actions .wf-calendar-meter{min-height:44px;padding-inline:12px}}
