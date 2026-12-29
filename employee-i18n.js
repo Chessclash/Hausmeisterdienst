@@ -7,6 +7,56 @@ const dictionary={
  'Zählerstände':['Meter readings','قراءات العدادات'],'Ablesemonat':['Reading month','شهر القراءة'],'Keine Zähler':['No meters','ما كايناش عدادات'],'Noch nicht abgelesen':['Not recorded yet','باقي ما تقراش'],'Zähler / Standort':['Meter / location','العداد / المكان'],'Verbrauch':['Consumption','الاستهلاك'],'Erfasst':['Recorded','تسجل'],'Zählerwechsel':['Meter replaced','تبدل العداد'],'Zählerzuordnung prüfen':['Check meter identity','راجع العداد'],'Stand kleiner als Vormonat':['Reading lower than previous month','القراءة أقل من الشهر اللي فات'],'Mehr als doppelt so hoher Verbrauch wie im Vormonat':['More than twice last month’s consumption','الاستهلاك كثر من جوج مرات الشهر اللي فات'],'Mehrere Ablesungen prüfen':['Check multiple readings','راجع القراءات المكررة'],'Zählernummer':['Meter number','رقم العداد'],'Jahresübersicht':['Year overview','نظرة على العام'],'Fotos':['Photos','تصاور'],'Kein Foto':['No photo','ما كايناش تصويرة'],'Zählerstand erfassen':['Record reading','سجل القراءة'],'Zählerstand bearbeiten':['Edit reading','بدل القراءة'],'Objekt':['Property','المكان'],'Standort':['Location','الموقع'],'Strom':['Electricity','الضو'],'Wasser':['Water','الما'],'Gas':['Gas','الغاز'],'Wärme':['Heat','السخونية'],'Sonstiges':['Other','حاجة أخرى'],
  'Reinigungsmittel':['Cleaning products','مواد التنظيف'],'Besen':['Broom','مكنسة'],'Müllschippe':['Dustpan','مجراف الزبل'],'Mülltüten 120 l':['Bin bags 120 L','ميكات الزبل 120 لتر'],'Mülltüten 60 l':['Bin bags 60 L','ميكات الزبل 60 لتر'],'Batterien':['Batteries','بطاريات'],'Akku':['Rechargeable battery','بطارية كتشارجا'],'Rasenmäher':['Lawn mower','ماكينة قطع العشب'],'Max. 4 Fotos':['Max. 4 photos','حتى لـ 4 تصاور'],'Synchronisierung läuft …':['Syncing …','كنزامنو …'],'Mit der Cloud synchronisiert.':['Synced with cloud.','تزامن مع السحابة.'],'Keine Internetverbindung.':['No internet connection.','ما كاينش الإنترنت.'],'Gespeichert':['Saved','تسجل'],'Checkliste':['Checklist','لائحة الخدمة'],'Auftrag':['Job','الخدمة'],'Objekte':['Properties','الأماكن'],'Abmelden':['Sign out','خرج']
 };
+Object.assign(dictionary,{
+ 'PDF / E-Mail':['PDF / Email','PDF / الإيميل'],
+ 'Zählerprotokoll erstellen':['Create meter report','وجد تقرير العدادات'],
+ 'Objekt auswählen':['Choose property','اختار المكان'],
+ 'Berichtsmonat':['Report month','شهر التقرير'],
+ 'Tabellenumfang':['Report range','مدة التقرير'],
+ 'Monat mit Vormonat':['Month and previous month','الشهر والشهر اللي فات'],
+ 'E-Mail-Empfänger (optional)':['Email recipient (optional)','الإيميل ديال اللي غادي يتوصل (اختياري)'],
+ 'PDF mit Tabelle und Fotos. Über „PDF teilen“ kann die Datei direkt an eine Mail-App übergeben werden. Bei „PDF + E-Mail“ bitte die heruntergeladene PDF selbst anhängen.':['PDF with table and photos. Use “Share PDF” to pass the file to a mail app. For “PDF + Email”, attach the downloaded PDF manually.','PDF فيه الجدول والتصاور. شارك PDF مع تطبيق الإيميل، أو حملو وزيدو بيدك فالإيميل.'],
+ 'Zurück':['Back','رجع'],
+ 'PDF teilen':['Share PDF','شارك PDF'],
+ 'PDF + E-Mail':['PDF + Email','PDF + الإيميل'],
+ 'PDF herunterladen':['Download PDF','حمّل PDF'],
+ 'PDF erstellt.':['PDF created.','توجد PDF.'],
+ 'PDF konnte nicht erstellt werden.':['Could not create PDF.','ما قدرناش نوجدو PDF.'],
+ 'Keine Zähler für diese Auswahl.':['No meters for this selection.','ما كايناش عدادات فهاد الاختيار.'],
+ 'Bitte zuerst die Ablesungen mit der Cloud synchronisieren.':['Please sync readings with the cloud first.','تزامن القراءات مع السحابة أولاً.'],
+ 'Teilen nicht möglich. Bitte PDF herunterladen.':['Sharing unavailable. Please download the PDF.','المشاركة ما ممكنش. حمّل PDF.'],
+ 'Teilen nicht möglich. PDF heruntergeladen.':['Sharing unavailable. PDF downloaded.','المشاركة ما ممكنش. تحمّل PDF.'],
+ 'Bitte die PDF in der E-Mail anhängen.':['Please attach the PDF to your email.','زيد PDF فالإيميل.']
+});
+Object.assign(dictionary,{
+ 'Foto scannen':['Scan photo','سكانّي التصويرة'],
+ 'Zähler per Foto erfassen':['Record meter from photo','سجل العداد بالتصويرة'],
+ 'Keine freigegebenen Objekte.':['No assigned properties.','ما كايناش أماكن مخصصة.'],
+ 'Bitte auswählen':['Please select','اختار'],
+ 'Bitte ein freigegebenes Objekt auswählen.':['Choose an assigned property.','اختار مكان عندك فيه الصلاحية.'],
+ 'Fotografiere den Zähler so, dass Nummer und Anzeige gut lesbar sind. Die Erkennung schlägt Werte vor; du prüfst und speicherst sie.':['Take a clear photo of the number and display. OCR suggests values; check them before saving.','صور العداد باش الرقم والشاشة يبانوا مزيان. التطبيق يقترح القيم، ونتا راجعهم وسجلهم.'],
+ 'Manuell erfassen':['Enter manually','سجل بيدك'],
+ 'Foto wird gelesen …':['Reading photo …','كنقراو التصويرة …'],
+ 'Foto ist zu groß.':['Photo is too large.','التصويرة كبيرة بزاف.'],
+ 'Zählerstand prüfen':['Check meter reading','راجع قراءة العداد'],
+ 'Keine automatische Erkennung verfügbar. Du kannst alles manuell eingeben.':['Automatic recognition unavailable. Enter the details manually.','القراءة الأوتوماتيكية ما خداماش. تقدر تدخل المعلومات بيدك.'],
+ 'Zählernummer erkannt. Bitte Nummer, Zuordnung und Stand prüfen.':['Meter number recognized. Check number, meter and reading.','تعرفنا على الرقم. راجع الرقم والعداد والقراءة.'],
+ 'Keine eindeutige Zählerzuordnung. Bitte Zähler auswählen oder neu anlegen.':['No unique meter match. Choose a meter or create a new one.','ما عرفناش العداد بالضبط. اختارو ولا دير واحد جديد.'],
+ 'Zähler auswählen':['Choose meter','اختار العداد'],
+ 'Neuen Zähler anlegen':['Create new meter','زيد عداد جديد'],
+ 'Zählerbesitzer / Bezeichnung':['Meter owner / label','مول العداد / الاسم'],
+ 'Standort / Etage':['Location / floor','المكان / الطابق'],
+ 'Zählerart':['Meter type','نوع العداد'],
+ 'Einheit':['Unit','الوحدة'],
+ 'Erkannten Text anzeigen':['Show recognized text','بين النص اللي تقرا'],
+ 'Ich habe Zähler, Nummer und Stand kontrolliert.':['I checked the meter, number and reading.','راجعت العداد والرقم والقراءة.'],
+ 'Neues Foto':['New photo','تصويرة جديدة'],
+ 'Für diesen Monat ist bereits ein Stand gespeichert.':['A reading already exists for this month.','كاينة قراءة مسجلة فهاد الشهر.'],
+ 'Diese Zählernummer ist bereits einem anderen Zähler dieses Objekts zugeordnet.':['This serial is already linked to another meter at this property.','هاد الرقم مرتبط بعداد آخر فهاد المكان.'],
+ 'Für diesen Monat ist bereits ein Stand gespeichert. Möchtest du ihn aktualisieren?':['A reading already exists for this month. Update it?','كاينة قراءة مسجلة فهاد الشهر. تبدلها؟'],
+ 'Die Zählernummer ist anders. Zählerwechsel bestätigen?':['Meter number differs. Confirm meter replacement?','رقم العداد مختلف. تأكد بلي تبدل العداد؟'],
+ 'Bereits 4 Fotos vorhanden. Das letzte Foto ersetzen?':['There are already 4 photos. Replace the last photo?','كاينين 4 تصاور. تبدل التصويرة اللخرا؟']
+});
 const text=(s)=>{const l=root.Workflow?.language?.();return root.Cloud?.canAdmin?.()||!l||l==='de'?s:dictionary[s]?.[l==='en'?0:1]||s;};
 root.EmployeeText={text,dictionary};
 })(window);

@@ -88,7 +88,7 @@ function planDueVisit(p,date,assignee=''){
  if(window.Cloud?.workflowReady?.()&&!Cloud.canAdmin()&&state.jobs.some(t=>t.objectId===p.objectId&&t.date===date&&t.cycleStart&&jobCats(t).includes(p.category))){notify('Diese Leistung ist an diesem Tag bereits eingeplant.');return false;}
  if(!current||!o||getJob(p.id)){notify('Dieser Einsatz wurde bereits eingeplant oder geändert. Bitte Planung aktualisieren.');return false;}
  state.jobs.push(makeTurnusJob(current,o,date,'',assignee));
- weekStart=startOfWeek(date);commit('Turnus-Einsatz für '+short(date)+' eingeplant.');return true;
+ selection=date;month=dt(date);weekStart=startOfWeek(date);commit('Turnus-Einsatz für '+short(date)+' eingeplant.');return true;
 }
 function planDueBundle(g,date,assignee=''){
  if(!g||!validDate(date))return false;
@@ -100,7 +100,7 @@ function planDueBundle(g,date,assignee=''){
  // All underlying records are created together by the existing Firestore transaction.
  const groupId=current.members.length>1?'visit_'+current.id:'';
  state.jobs.push(...current.members.map(p=>makeTurnusJob(p,o,date,groupId,assignee)));
- weekStart=startOfWeek(date);commit((current.members.length>1?'Gebündelter ':'')+'Einsatz für '+short(date)+' eingeplant.');return true;
+ selection=date;month=dt(date);weekStart=startOfWeek(date);commit((current.members.length>1?'Gebündelter ':'')+'Einsatz für '+short(date)+' eingeplant.');return true;
 }
 function validVisitGroup(x){return typeof x==='string'&&/^visit_turnus_[A-Za-z0-9_-]{1,93}$/.test(x)}
 function groupedJobs(items){
@@ -158,7 +158,7 @@ function sanitize(raw){
  return {jobs,objects,materials,meters,company,employees,prefs:{dark:!!raw.prefs?.dark,name:str(raw.prefs?.name),tiles:raw.prefs?.tiles!==false}};
 }
 try{const saved=localStorage.getItem(STORE);if(saved)state=sanitize(JSON.parse(saved));else{let old=JSON.parse(localStorage.getItem('hmpro_tasks')||'[]');if(Array.isArray(old)&&old.length)state=sanitize({...blank(),jobs:old.map(t=>({...t,id:String(t.id),status:t.done?'Erledigt':'Offen'}))});}}catch(err){console.warn(err);}
-let page='home',weekStart=startOfWeek(today()),selection=today(),month=dt(today()),calView='month',filters={q:'',status:'all',cat:'all',priority:'all'},mapFilter={type:'all',date:'all',city:'all',status:'all',cat:'all',object:'all'},mapCenter={lon:10.4,lat:51.1,z:5},chosenMapJob=null,placing=null,mapLocation=null,mapLocationBusy=false,mapCleanup=null,toastTimer,modalCancel=null;
+let page='home',weekStart=startOfWeek(today()),selection=today(),month=dt(today()),calView='week',filters={q:'',status:'all',cat:'all',priority:'all'},mapFilter={type:'all',date:'all',city:'all',status:'all',cat:'all',object:'all'},mapCenter={lon:10.4,lat:51.1,z:5},chosenMapJob=null,placing=null,mapLocation=null,mapLocationBusy=false,mapCleanup=null,toastTimer,modalCancel=null;
 function persist(){if(window.Cloud?.configured)return Cloud.write(state);try{localStorage.setItem(STORE,JSON.stringify(state));return true;}catch(err){notify('Speicher voll oder gesperrt. Bitte Daten sichern. Änderungen können beim Neuladen verloren gehen.',6000);return false;}}
 function notify(msg,ms=2800){if(window.Cloud?.isPending())msg=L('Synchronisierung läuft …');toastEl.textContent=msg;toastEl.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toastEl.classList.remove('show'),ms)}
 function commit(msg){let ok=persist();render();if(ok&&msg)notify(msg)}
@@ -196,7 +196,7 @@ function render(){
  const displayName=state.company.name||state.prefs.name||'Auftrag / Objekt';const brandImg=state.company.logo?'<img class="header-logo" src="'+state.company.logo+'" alt="Firmenlogo">':'<span class="header-logo fallback" aria-hidden="true">'+e(displayName.split(/\s+/).slice(0,2).map(x=>x[0]?.toUpperCase()).join(''))+'</span>';
  app.innerHTML='<div class="layout"><aside class="sidebar"><div class="brand"><div class="brandmark">⌂</div><div><strong>Auftrag <span style="color:#f3b84d">/ Objekt</span></strong><small>Objekt &amp; Einsatzplanung</small></div></div><div class="navgroup">'+nav.map(([k,i,l])=>'<button data-nav="'+k+'" class="'+(page===k?'current':'')+'"><span class="ico">'+i+'</span>'+l+'</button>').join('')+'</div><div class="sidefoot"><b>'+(window.Cloud?.configured?'Gemeinsamer Arbeitsbereich</b>Die Unternehmensdaten werden synchronisiert.':'Lokaler Arbeitsbereich</b>Deine Daten bleiben auf diesem Gerät.')+'</div></aside><div class="workspace"><header class="topbar"><button type="button" class="header-brand" data-nav="company" aria-label="Unternehmensdaten öffnen">'+brandImg+'<div class="header-brand-text"><strong class="mobiletitle">'+e(displayName)+'</strong><div class="date">'+e(fmt(today(),{weekday:'long',day:'numeric',month:'long',year:'numeric'}))+'</div></div></button><div class="right">'+btn('＋ Neu','create-menu','primary','aria-label="Auftrag oder Objekt neu erstellen"')+'</div></header><main class="content" id="content"></main></div></div><nav class="mobilebar" aria-label="Hauptnavigation">'+mobileNavKeys.map(k=>nav.find(n=>n[0]===k)).map(([k,i,l])=>'<button data-nav="'+k+'" class="'+(page===k?'current':'')+'" '+(page===k?'aria-current="page"':'')+'><span class="ico" aria-hidden="true">'+i+'</span><span>'+ (k==='home'?'Start':l)+'</span></button>').join('')+'<button type="button" data-action="mobile-menu" class="'+(!mobileNavKeys.includes(page)?'current':'')+'"><span class="ico" aria-hidden="true">☰</span><span>Mehr</span></button></nav>';
  const c=$('#content');c.innerHTML=({home:home,calendar:calendar,jobs:jobs,map:mapPage,objects:objects,materials:materials,meters:meters,email:emailPage,company:companyPage,settings:settings}[page]||home)();
- if(page==='map')initMap();if(page==='company'){drawBusinessCard();bindCompanyLogo();}if(window.Cloud?.configured)Cloud.decorate();
+ if(page==='calendar'||page==='home'||page==='meters')refreshPlannerMembers();if(page==='map')initMap();if(page==='company'){drawBusinessCard();bindCompanyLogo();}if(window.Cloud?.configured)Cloud.decorate();
 }
 function plusDay(d,n){let x=dt(d);x.setDate(x.getDate()+n);return key(x)}
 function startOfWeek(d){return plusDay(d,-((dt(d).getDay()+6)%7))}
@@ -211,20 +211,20 @@ function weekPlanner(){
  const manual=state.objects.filter(o=>!turnus(o).length||manualCategories(o).length),pool=manual.length?manual.map(o=>'<article class="week-pool-tile" data-drag-type="object" data-drag-id="'+e(o.id)+'"><div class="week-tile-name"><span class="drag-handle" aria-hidden="true">⠿</span> ▥ '+e(o.name)+'</div><div class="tags">'+categoryBadges(manualCategories(o))+'</div>'+btn('Einplanen','week-plan-object','small','data-id="'+e(o.id)+'"')+'</article>').join(''):'<p class="muted">Keine Leistungen nach Bedarf. Einzelaufträge lassen sich weiterhin über ＋ Neu anlegen.</p>';
  return '<section class="card week-planner"><div class="sectionhead week-heading"><div><h2>Wochenplanung</h2><p class="sub">'+e(fmt(days[0],{day:'numeric',month:'short'}))+' – '+e(fmt(days[6],{day:'numeric',month:'short',year:'numeric'}))+' · '+items.length+' '+(items.length===1?'Einsatz':'Einsätze')+'</p></div><div class="inline">'+btn('‹','week-prev','small','aria-label="Vorherige Woche"')+btn('Diese Woche','week-current','small')+btn('›','week-next','small','aria-label="Nächste Woche"')+'</div></div><div class="week-jump" aria-label="Wochentage">'+days.map((d,i)=>'<button type="button" data-action="week-jump" data-date="'+d+'" class="'+(d===today()?'is-today':'')+'" aria-label="'+e(fmt(d))+' · '+items.filter(t=>t.date===d).length+' Einsätze"><span>'+['Mo','Di','Mi','Do','Fr','Sa','So'][i]+'</span><strong>'+dt(d).getDate()+'</strong><small>'+items.filter(t=>t.date===d).length+'</small></button>').join('')+'</div>'+duePool(days,items)+'<details class="manual-pool"><summary>Leistungen nach Bedarf manuell einplanen ('+manual.length+')</summary><div class="week-pool">'+pool+'</div></details><p class="sub week-instruction"><span class="desktop-hint">Ziehe einen fälligen Einsatz auf einen Wochentag oder verschiebe einen geplanten Einsatz.</span><span class="touch-hint">Tippe auf Einplanen oder Verschieben. Alternativ am Griff ziehen.</span></p><div class="week-scroll"><div class="week-board">'+days.map((d,i)=>{const tasks=items.filter(t=>t.date===d).sort(dateSort);return '<section class="week-day '+(d===today()?'week-today':'')+'" data-drop-date="'+d+'" aria-label="'+e(fmt(d))+'"><div class="week-day-head"><div class="week-day-label">'+['Mo','Di','Mi','Do','Fr','Sa','So'][i]+' <strong>'+e(fmt(d,{day:'2-digit',month:'2-digit'}))+'</strong></div>'+btn('+','week-new-job','small icon','data-date="'+d+'" aria-label="Auftrag am '+e(short(d))+' hinzufügen"')+'</div><div class="week-day-count">'+tasks.length+' '+(tasks.length===1?'Einsatz':'Einsätze')+'</div><div class="week-day-body">'+tasks.map(weekVisitTile).join('')+(tasks.length?'':'<div class="week-empty">Hier ablegen</div>')+'</div></section>'}).join('')+'</div></div></section>'
 }
-function planObject(o,date){
+function planObject(o,date,assignee=''){
  if(!o||!validDate(date))return;
  const existing=state.jobs.find(t=>t.objectId===o.id&&t.date===date&&t.title===o.name&&t.status!=='Erledigt');
  if(existing){notify('Dieses Objekt ist an diesem Tag bereits eingeplant.');return;}
- state.jobs.push({id:uid(),title:o.name,date,city:o.city,address:o.address,postal:o.postal,objectId:o.id,categories:normalizeCats(manualCategories(o),null,['Allgemein']),priority:'Normal',status:'Offen',repeat:'Nie',note:'',assignee:'',checklist:[],photos:[],nextId:'',lat:o.lat??null,lon:o.lon??null});
- weekStart=startOfWeek(date);commit('Objekt für '+short(date)+' eingeplant.');
+ state.jobs.push({id:uid(),title:o.name,date,city:o.city,address:o.address,postal:o.postal,objectId:o.id,categories:normalizeCats(manualCategories(o),null,['Allgemein']),priority:'Normal',status:'Offen',repeat:'Nie',note:'',assignee,checklist:[],photos:[],nextId:'',lat:o.lat??null,lon:o.lon??null});
+ selection=date;month=dt(date);weekStart=startOfWeek(date);commit('Objekt für '+short(date)+' eingeplant.');
 }
 function manualCategories(o){const scheduled=new Set(turnus(o).map(r=>r.category));return objectCats(o).filter(c=>!scheduled.has(c))}
-function moveWeekJob(t,date){
+function moveWeekJob(t,date,assignee=t?.assignee||''){
  if(!t||!validDate(date))return false;
  if(t.status==='Erledigt'){notify('Erledigten Einsatz zuerst wieder öffnen.');return false;}
- if(t.date===date){notify('Der Einsatz liegt bereits auf diesem Tag.');return false;}
+ if(t.date===date&&t.assignee===assignee){notify('Der Einsatz ist bereits so eingeplant.');return false;}
  if(!checkVisitDate(t.cycleStart,t.cycleDue,date))return false;
- t.date=date;delete t.visitGroup;weekStart=startOfWeek(date);commit('Einsatz auf '+short(date)+' verschoben.');return true;
+ t.date=date;t.assignee=assignee;delete t.visitGroup;selection=date;month=dt(date);weekStart=startOfWeek(date);commit('Einsatz auf '+short(date)+' verschoben.');return true;
 }
 function moveWeekGroup(g,date,assignee=g?.assignee||''){
  if(!g||!validDate(date))return false;
@@ -235,21 +235,28 @@ function moveWeekGroup(g,date,assignee=g?.assignee||''){
  const start=current.members.map(t=>t.cycleStart).filter(validDate).sort().at(-1)||'';
  if(!checkVisitDate(start,current.due,date))return false;
  for(const t of current.members){t.date=date;t.assignee=assignee;}
- weekStart=startOfWeek(date);commit('Gebündelten Einsatz verschoben.');return true;
+ selection=date;month=dt(date);weekStart=startOfWeek(date);commit('Gebündelten Einsatz verschoben.');return true;
 }
 const assignmentLabel=()=>window.Cloud?.configured?'Zuständig (Mitglieds-E-Mail, optional)':'Zuständig (optional)';
 const assignmentOptions=()=>state.employees.filter(x=>!window.Cloud?.configured||x.email).map(x=>'<option value="'+e(window.Cloud?.configured?x.email.toLowerCase():x.name)+'">'+e(x.name)+'</option>').join('');
 const employeeInput=value=>inp(assignmentLabel(),'assignee',value,'text','list="visit-employee-options" maxlength="254"')+'<datalist id="visit-employee-options">'+assignmentOptions()+'</datalist>';
-function weekDateDialog(type,id){
+async function weekDateDialog(type,id,preset=''){
  const t=type==='job'?getJob(id):type==='turnus'?getDueVisit(id):type==='turnus-bundle'?getDueBundle(id):type==='visit-group'?getVisitGroup(id):getObj(id);if(!t)return;
  const moving=type==='job'||type==='visit-group',bundle=type==='turnus-bundle'||type==='visit-group',turnusType=type==='turnus'||type==='turnus-bundle';
  if(type==='visit-group'&&t.done){notify('Bereits erledigte Leistungen bleiben am bisherigen Tag. Bitte offene Leistungen einzeln aufteilen.');return;}
- const start=turnusType?t.start:'',defaultDate=moving?t.date:(today()>=weekStart&&today()<=plusDay(weekStart,6)?today():weekStart);
- const date=start&&defaultDate<start?start:defaultDate,hasAssignee=turnusType||type==='visit-group';
- mf(moving?'Einsatz verschieben':turnusType?'Turnus-Einsatz einplanen':'Objekt einplanen','<form id="weekdateform"><p><strong>'+e(t.title||t.name)+'</strong></p>'+(bundle?'<p class="visit-services">'+e(bundleLabel(t.members))+'</p>':'')+'<div class="date-shortcuts" aria-label="Wochentag auswählen">'+Array.from({length:7},(_,i)=>plusDay(weekStart,i)).map(d=>'<button type="button" data-action="week-pick-date" data-date="'+d+'" class="btn '+(d===date?'on':'')+'"><span>'+e(fmt(d,{weekday:'short'}))+'</span><strong>'+e(fmt(d,{day:'2-digit',month:'2-digit'}))+'</strong></button>').join('')+'</div>'+inp('Einsatztag','date',date,'date','required')+(hasAssignee?employeeInput(t.assignee||''):'')+'</form>',btn('Abbrechen','close-modal')+'<button type="submit" class="btn primary" form="weekdateform">'+(moving?'Speichern':'Einplanen')+'</button>');
+ const start=turnusType?t.start:'',defaultDate=validDate(preset)?preset:moving?t.date:page==='calendar'&&selection>=weekStart&&selection<=plusDay(weekStart,6)?selection:(today()>=weekStart&&today()<=plusDay(weekStart,6)?today():weekStart);
+ const date=start&&defaultDate<start?start:defaultDate,hasAssignee=adminCalendarAccess()||turnusType||type==='visit-group',oid=type==='object'?t.id:t.objectId;
+ let assignment=employeeInput(t.assignee||''),eligible=null;
+ if(window.Cloud?.configured&&Cloud.canAdmin()&&Cloud.workflowReady?.()){
+  const account=Cloud.currentEmail(),openedPage=page;try{eligible=(await Cloud.workflowMembers()).filter(m=>m.objects.includes(oid));}catch(err){notify(err.message);return;}
+  if(account!==Cloud.currentEmail()||!Cloud.canAdmin()||page!==openedPage)return;
+  const old=t.assignee||'';
+  assignment='<label for="plan-assignee">Mitarbeitende</label><select class="field" id="plan-assignee" name="assignee"><option value="">Noch nicht zugewiesen</option>'+eligible.map(m=>'<option value="'+e(m.email)+'" '+(old.toLowerCase()===m.email.toLowerCase()?'selected':'')+'>'+e(m.name)+'</option>').join('')+(old&&!eligible.some(m=>m.email.toLowerCase()===old.toLowerCase())?'<option value="'+e(old)+'" selected>'+e(old)+' (bisherige Zuordnung)</option>':'')+'</select>';
+ }
+ mf(moving?'Einsatz verschieben':turnusType?'Turnus-Einsatz einplanen':'Objekt einplanen','<form id="weekdateform"><p><strong>'+e(t.title||t.name)+'</strong></p>'+(bundle?'<p class="visit-services">'+e(bundleLabel(t.members))+'</p>':'')+'<div class="date-shortcuts" aria-label="Wochentag auswählen">'+Array.from({length:7},(_,i)=>plusDay(weekStart,i)).map(d=>'<button type="button" data-action="week-pick-date" data-date="'+d+'" class="btn '+(d===date?'on':'')+'"><span>'+e(fmt(d,{weekday:'short'}))+'</span><strong>'+e(fmt(d,{day:'2-digit',month:'2-digit'}))+'</strong></button>').join('')+'</div>'+inp('Einsatztag','date',date,'date','required')+(hasAssignee?assignment:'')+'</form>',btn('Abbrechen','close-modal')+'<button type="submit" class="btn primary" form="weekdateform">'+(moving?'Speichern':'Einplanen')+'</button>');
  $('#weekdateform').onsubmit=ev=>{
-  ev.preventDefault();const f=ev.target,date=f.elements.date.value,assignee=f.elements.assignee?.value.trim()||'';if(!validDate(date))return;
-  modal.close();if(type==='job')moveWeekJob(t,date);else if(type==='turnus')planDueVisit(t,date,assignee);else if(type==='turnus-bundle')planDueBundle(t,date,assignee);else if(type==='visit-group')moveWeekGroup(t,date,assignee);else planObject(t,date);
+  ev.preventDefault();const f=ev.target,date=f.elements.date.value,assignee=f.elements.assignee?f.elements.assignee.value.trim():(t.assignee||'');if(!validDate(date))return;
+  if(eligible&&assignee&&assignee!==t.assignee&&!eligible.some(m=>m.email===assignee)){notify('Für dieses Objekt ist die Person nicht freigegeben.');return;}modal.close();if(type==='job')moveWeekJob(getJob(id),date,assignee);else if(type==='turnus')planDueVisit(t,date,assignee);else if(type==='turnus-bundle')planDueBundle(t,date,assignee);else if(type==='visit-group')moveWeekGroup(t,date,assignee);else planObject(getObj(id),date,assignee);
  };
 }
 function splitDueBundle(id){
@@ -285,10 +292,75 @@ function attentionPanel(open){
 }
 function home(){
  const all=groupedJobs(state.jobs),open=all.filter(t=>t.status!=='Erledigt'),done=all.length-open.length,day=all.filter(t=>t.date===today()),over=open.filter(t=>t.overdue);
- const stats=[['Offene Einsätze',open.length,'☷',''],['Heute geplant',day.length,'▦','warn'],['Erledigt',done,'✓','green'],['Überfällig',over.length,'!','red']];
- return heading('Dein Arbeitsbereich','Alle Einsätze, Objekte und Aufgaben im Blick.')+(window.Workflow?Workflow.adminPanel(weekStart): '')+weekPlanner()+'<div class="grid stats">'+stats.map(([l,v,i,cl])=>'<div class="card stat '+cl+'"><div class="statline"><span>'+l+'</span><span class="circle">'+i+'</span></div><div class="value">'+v+'</div></div>').join('')+'</div><div class="grid columns"><div class="card"><div class="sectionhead"><h2>Heute</h2>'+btn('Kalender','nav-calendar','small')+'</div>'+visitList(day,false)+'</div><div class="stack"><div class="card"><div class="sectionhead"><h2>Schnell erstellen</h2></div><div class="quickgrid">'+[['✦','Reinigung','Treppenhaus reinigen'],['✓','Kontrollgang','Kontrollgang'],['❄','Winterdienst','Winterdienst'],['!','Schaden melden','Schadensmeldung']].map(([i,l,t])=>'<button class="quick" data-action="template-job" data-template="'+e(t)+'"><span class="qicon">'+i+'</span>'+l+'</button>').join('')+'</div></div>'+attentionPanel(open)+'</div><div class="card"><div class="sectionhead"><h2>Nächste offene Einsätze</h2>'+btn('Alle','nav-jobs','small')+'</div>'+visitList(open.slice(0,6))+'</div></div>'
+ const assignments=window.Workflow?.adminAssignments?.()||[],stats=[['Offene Einsätze',open.length+assignments.filter(r=>r.status!=='Erledigt').length,'☷',''],['Heute geplant',day.length+assignments.filter(r=>r.date===today()).length,'▦','warn'],['Erledigt',done+assignments.filter(r=>r.status==='Erledigt').length,'✓','green'],['Überfällig',over.length+assignments.filter(r=>r.status!=='Erledigt'&&r.date&&r.date<today()).length,'!','red']];
+ return heading('Dein Arbeitsbereich','Alle Einsätze, Objekte und Aufgaben im Blick.')+(window.Workflow?Workflow.adminPanel(weekStart): '')+(adminCalendarAccess()?calendarHomeSummary():weekPlanner())+'<div class="grid stats">'+stats.map(([l,v,i,cl])=>'<div class="card stat '+cl+'"><div class="statline"><span>'+l+'</span><span class="circle">'+i+'</span></div><div class="value">'+v+'</div></div>').join('')+'</div><div class="grid columns"><div class="card"><div class="sectionhead"><h2>Heute</h2>'+btn('Kalender','nav-calendar','small')+'</div>'+(adminCalendarAccess()?calendarDayRows(calendarEntries().filter(t=>t.date===today())):visitList(day,false))+'</div><div class="stack"><div class="card"><div class="sectionhead"><h2>Schnell erstellen</h2></div><div class="quickgrid">'+[['✦','Reinigung','Treppenhaus reinigen'],['✓','Kontrollgang','Kontrollgang'],['❄','Winterdienst','Winterdienst'],['!','Schaden melden','Schadensmeldung']].map(([i,l,t])=>'<button class="quick" data-action="template-job" data-template="'+e(t)+'"><span class="qicon">'+i+'</span>'+l+'</button>').join('')+'</div></div>'+attentionPanel(open)+'</div><div class="card"><div class="sectionhead"><h2>Nächste offene Einsätze</h2>'+btn('Alle','nav-jobs','small')+'</div>'+visitList(open.slice(0,6))+'</div></div>'
+}
+/* One calendar for recurring visits and explicitly assigned appointments. */
+let plannerFilters={staff:'all',object:'all',status:'all'},plannerMembers=[],plannerMemberKey='',plannerMemberAt=0,plannerMemberBusy=false;
+function adminCalendarAccess(){return !window.Cloud?.configured||Cloud.canAdmin()}
+function staffName(value,fallback='Noch nicht zugewiesen'){
+ const v=value||'';if(!v)return fallback;
+ const mail=v.toLowerCase(),cloud=adminCalendarAccess()&&plannerMemberKey===(window.Cloud?.currentEmail?.()||'')?plannerMembers.find(m=>m.email.toLowerCase()===mail):null;
+ return cloud?.name||state.employees.find(m=>m.email?.toLowerCase()===mail||m.name===v)?.name||v;
+}
+function refreshPlannerMembers(){
+ if(!window.Cloud?.configured||!Cloud.canAdmin()||!Cloud.workflowReady?.()){plannerMembers=[];plannerMemberKey='';plannerMemberAt=0;return;}
+ const account=Cloud.currentEmail();if(plannerMemberKey!==account){plannerMembers=[];plannerMemberKey=account;plannerMemberAt=0;}
+ if(plannerMemberBusy||Date.now()-plannerMemberAt<60000)return;plannerMemberBusy=true;plannerMemberAt=Date.now();
+ Cloud.workflowMembers().then(m=>{if(Cloud.canAdmin()&&Cloud.currentEmail()===account){const changed=JSON.stringify(plannerMembers)!==JSON.stringify(m);plannerMembers=m;if(changed&&!modal.open&&['home','calendar','meters'].includes(page))render();}}).catch(()=>{}).finally(()=>{plannerMemberBusy=false;});
+}
+function calendarEntries(){
+ return [...groupedJobs(state.jobs).map(g=>({...g,type:g.members.length>1?'visit-group':'job',services:bundleLabel(g.members)})),...(window.Workflow?.adminAssignments?.()||[]).map(r=>({...r,type:'assignment',priority:'Normal',services:r.fixed?'Festtermin':'Flexibler Auftrag',overdue:r.status!=='Erledigt'&&!!r.date&&r.date<today()}))].sort(dateSort);
+}
+function plannerMatches(r){
+ return (plannerFilters.object==='all'||r.objectId===plannerFilters.object)&&(plannerFilters.staff==='all'||(r.assignee||'')===plannerFilters.staff)&&(plannerFilters.status==='all'||(plannerFilters.status==='overdue'?r.overdue:r.status===plannerFilters.status));
+}
+function plannerSelect(id,label,options,selected){
+ return '<label class="planner-filter">'+e(label)+'<select class="field" data-planner-filter="'+id+'">'+options.map(([v,n])=>'<option value="'+e(v)+'" '+(v===selected?'selected':'')+'>'+e(n)+'</option>').join('')+'</select></label>';
+}
+function plannerToolbar(all){
+ const staff=[...new Set([...plannerMembers.filter(m=>plannerMemberKey===(window.Cloud?.currentEmail?.()||'')).map(m=>m.email),...all.map(r=>r.assignee).filter(Boolean)])].sort((a,b)=>staffName(a).localeCompare(staffName(b),'de'));
+ return '<div class="planner-toolbar">'+plannerSelect('staff','Mitarbeitende',[['all','Alle'],['','Nicht zugewiesen'],...staff.map(v=>[v,staffName(v)])],plannerFilters.staff)+plannerSelect('object','Objekt',[['all','Alle Objekte'],...state.objects.slice().sort((a,b)=>a.name.localeCompare(b.name,'de')).map(o=>[o.id,o.name])],plannerFilters.object)+plannerSelect('status','Status',[['all','Alle'],['Offen','Offen'],['In Arbeit','In Arbeit'],['Erledigt','Erledigt'],['overdue','Überfällig']],plannerFilters.status)+btn('Filter zurücksetzen','planner-reset','small')+'</div>';
+}
+function plannerTile(r){
+ const object=getObj(r.objectId),assignment=r.type==='assignment',done=r.status==='Erledigt',title=object?.name||r.title;
+ const action=assignment?'planner-assignment-detail':r.type==='visit-group'?'detail-visit':'detail-job',edit=assignment?'planner-assignment-edit':r.type==='visit-group'?'week-move-group':'week-move-job';
+ return '<article class="planner-tile '+(done?'week-done':r.overdue?'week-urgent':'')+'" '+(!done?'data-drag-type="'+r.type+'" data-drag-id="'+e(r.id)+'"':'')+'><div class="planner-tile-top"><button class="week-tile-title" data-action="'+action+'" data-id="'+e(r.id)+'">'+e(title)+'</button>'+(!done?'<span class="drag-handle" aria-label="Verschieben">⠿</span>':'')+'</div><div class="planner-services">'+e((assignment||r.title!==title&&r.members?.length===1?r.title+' · ':'')+r.services)+'</div><div class="planner-person">'+e(staffName(r.assignee))+'</div><div class="planner-tile-meta">'+badge(r.status,statusClass(r.status))+(r.overdue?badge('Überfällig','overdue'):'')+(!done?btn('Planen',''+edit,'small','data-id="'+e(r.id)+'"'):'')+'</div></article>';
+}
+function calendarDayRows(rows){return rows.length?'<div class="planner-day-rows">'+rows.map(plannerTile).join('')+'</div>':'<p class="sub planner-empty">Keine Einsätze geplant.</p>'}
+function calendarHomeSummary(){
+ const ds=Array.from({length:7},(_,i)=>plusDay(startOfWeek(today()),i)),entries=calendarEntries(),week=entries.filter(r=>r.date>=ds[0]&&r.date<=ds[6]),due=dueBundles(ds[6]).length+entries.filter(r=>!r.date&&r.status==='Offen'&&r.allowedDates?.[0]<=ds[6]).length;
+ return '<section class="card planner-home"><div class="sectionhead"><div><h2>Wochenplanung</h2><p class="sub">'+e(short(ds[0])+' – '+short(ds[6]))+'</p></div>'+btn('Kalender öffnen','nav-calendar','primary')+'</div><div class="planner-counters"><div><strong>'+due+'</strong><span>Einzuplanen</span></div><div><strong>'+week.filter(r=>r.status!=='Erledigt').length+'</strong><span>Geplant</span></div><div><strong>'+week.filter(r=>r.status==='Erledigt').length+'</strong><span>Erledigt</span></div></div></section>';
+}
+function plannerPool(all,days){
+ const relevant=r=>plannerFilters.object==='all'||r.objectId===plannerFilters.object;
+ const due=dueBundles(days[6]).filter(relevant),flex=all.filter(r=>r.type==='assignment'&&!r.date&&r.status==='Offen'&&r.allowedDates?.[0]<=days[6]&&relevant(r)&&(plannerFilters.staff==='all'||r.assignee===plannerFilters.staff));
+ const overdue=all.filter(r=>r.date&&(r.date<days[0]&&r.date<today()||r.date>days[6]&&r.overdue)&&r.status!=='Erledigt'&&plannerMatches(r));
+ const objects=new Map();
+ for(const r of due){if(!objects.has(r.objectId))objects.set(r.objectId,[]);objects.get(r.objectId).push(r);}
+ const grouped=[...objects].map(([id,rs])=>'<details class="planner-pool-group"><summary><span>'+e(getObj(id)?.name||rs[0].title)+'</span><strong>'+rs.length+'</strong></summary>'+rs.map(r=>'<div class="planner-pool-row" data-drag-type="turnus-bundle" data-drag-id="'+e(r.id)+'"><span class="drag-handle">⠿</span><div><strong>'+e(bundleLabel(r.members))+'</strong><small class="'+(r.due<today()?'meter-alert':'sub')+'">'+e('Fällig bis '+short(r.due))+'</small></div>'+btn('Einplanen','week-plan-bundle','small primary','data-id="'+e(r.id)+'"')+(r.members.length>1?btn('Aufteilen','split-due-bundle','small','data-id="'+e(r.id)+'"'):'')+'</div>').join('')+'</details>').join('');
+ const manual=state.objects.filter(o=>relevant({objectId:o.id})&&(!turnus(o).length||manualCategories(o).length));
+ return '<section class="card planner-pool"><div class="sectionhead"><h2>Einzuplanen</h2><strong>'+ (due.length+flex.length+overdue.length)+'</strong></div><p class="sub">Turnus nach Objekt gebündelt · auch überfällige Einsätze</p>'+(plannerFilters.staff!=='all'?'<p class="sub">Noch nicht zugewiesene Turnus-Einsätze bleiben sichtbar.</p>':'')+(due.length?grouped:'<p class="sub">Keine fälligen Turnus-Einsätze.</p>')+(flex.length?'<h3>Flexible Teamaufträge</h3>'+flex.map(plannerTile).join(''):'')+(overdue.length?'<details class="planner-pool-group"><summary>Außerhalb der Woche überfällig <strong>'+overdue.length+'</strong></summary>'+overdue.map(plannerTile).join('')+'</details>':'')+'<details class="planner-pool-group"><summary>Leistungen nach Bedarf <strong>'+manual.length+'</strong></summary>'+manual.map(o=>'<div class="planner-pool-row" data-drag-type="object" data-drag-id="'+e(o.id)+'"><span class="drag-handle">⠿</span><div><strong>'+e(o.name)+'</strong><small>'+e(manualCategories(o).join(' · ')||'Allgemein')+'</small></div>'+btn('Einplanen','week-plan-object','small','data-id="'+e(o.id)+'"')+'</div>').join('')+'</details></section>';
+}
+function plannerPickObject(date){
+ const ds=Array.from({length:7},(_,i)=>plusDay(weekStart,i)),oid=plannerFilters.object;
+ const due=dueBundles(ds[6]).filter(r=>r.start<=date&&(oid==='all'||r.objectId===oid)),manual=state.objects.filter(o=>(oid==='all'||o.id===oid)&&(!turnus(o).length||manualCategories(o).length));
+ const row=(title,sub,id,type)=>'<div class="planner-pool-row"><div><strong>'+e(title)+'</strong><small>'+e(sub)+'</small></div>'+btn('Auswählen','planner-place','small primary','data-type="'+type+'" data-id="'+e(id)+'" data-date="'+e(date)+'"')+'</div>';
+ mf('Objekt einplanen · '+short(date),'<div class="planner-pick">'+due.map(r=>row(r.title,bundleLabel(r.members)+' · Fällig bis '+short(r.due),r.id,'turnus-bundle')).join('')+manual.map(o=>row(o.name,manualCategories(o).join(' · ')||'Nach Bedarf',o.id,'object')).join('')+(!due.length&&!manual.length?'<p>Keine fälligen oder manuellen Leistungen für diese Auswahl.</p>':'')+'</div>',btn('Schließen','close-modal'));
 }
 function calendar(){
+ if(!adminCalendarAccess())return legacyCalendar();
+ const all=calendarEntries(),filtered=all.filter(plannerMatches),days=Array.from({length:7},(_,i)=>plusDay(weekStart,i)),week=filtered.filter(r=>r.date>=days[0]&&r.date<=days[6]),y=month.getFullYear(),m=month.getMonth(),off=(new Date(y,m,1).getDay()+6)%7,n=Math.ceil((off+new Date(y,m+1,0).getDate())/7)*7;
+ const monthRows=filtered.filter(r=>r.date&&dt(r.date).getMonth()===m&&dt(r.date).getFullYear()===y),active=calView==='day'?week.filter(r=>r.date===selection):calView==='week'?week:monthRows;
+ const tabs='<div class="viewbutton">'+[['day','Tag'],['week','Woche'],['month','Monat'],['list','Liste']].map(([k,l])=>btn(l,'view-'+k,calView===k?'on':'')).join('')+'</div>';
+ const nav=calView==='day'?'<div class="inline">'+btn('‹','planner-prev-day','small','aria-label="Vorheriger Tag"')+'<strong>'+e(fmt(selection))+'</strong>'+btn('›','planner-next-day','small','aria-label="Nächster Tag"')+'</div>':calView==='week'?'<div class="inline">'+btn('‹','week-prev','small')+'<strong>'+e(short(days[0])+' – '+short(days[6]))+'</strong>'+btn('›','week-next','small')+'</div>':'<div class="inline">'+btn('‹','prev-month','small')+'<strong>'+e(month.toLocaleDateString('de-DE',{month:'long',year:'numeric'}))+'</strong>'+btn('›','next-month','small')+'</div>';
+ const header=heading('Kalender','Turnus-Einsätze und Teamaufträge in einer gemeinsamen Planung.',btn('＋ Auftrag','planner-new','primary','data-date="'+e(selection)+'"'))+'<section class="card planner-controls"><div class="planner-nav">'+tabs+nav+btn('Heute','today','small')+'</div>'+plannerToolbar(all)+'<div class="planner-counters"><div><strong>'+active.length+'</strong><span>Einsätze</span></div><div><strong>'+active.filter(r=>r.status!=='Erledigt').length+'</strong><span>Offen / in Arbeit</span></div><div><strong>'+active.filter(r=>r.status==='Erledigt').length+'</strong><span>Erledigt</span></div></div></section>';
+ if(['day','week'].includes(calView))return header+'<div class="planner-layout">'+plannerPool(all,days)+'<section class="card planner-week"><div class="sectionhead"><h2>'+ (calView==='day'?'Tagesplan':'Wochenplan')+'</h2><small>Zum Planen antippen oder am Griff ziehen.</small></div><div class="planner-days">'+days.map(d=>'<button data-action="planner-week-date" data-date="'+d+'" data-drop-date="'+d+'" class="planner-day-tab '+(d===selection?'is-selected':'')+'"><span>'+e(fmt(d,{weekday:'short'}))+'</span><b>'+dt(d).getDate()+'</b><small>'+week.filter(r=>r.date===d).length+'</small></button>').join('')+'</div><div class="planner-agenda">'+(calView==='day'?[selection]:days).map(d=>'<section class="planner-day '+(d===selection?'planner-focused':'')+'" data-drop-date="'+d+'"><div class="planner-day-head"><div><strong>'+e(fmt(d,{weekday:'long',day:'numeric',month:'short'}))+'</strong>'+(d===today()?badge('Heute'):'')+'</div>'+btn('＋','planner-menu','small','data-date="'+d+'" aria-label="Einsatz hinzufügen"')+'</div>'+calendarDayRows(week.filter(r=>r.date===d))+'</section>').join('')+'</div></section></div>';
+ const cells=Array.from({length:n},(_,i)=>{const d=new Date(y,m,1-off+i,12),ds=key(d),rs=filtered.filter(r=>r.date===ds);return '<button class="day '+(d.getMonth()!==m?'out ':'')+(ds===selection?'sel ':'')+(ds===today()?'today':'')+'" data-action="pick-day" data-date="'+ds+'"><span class="daynum">'+d.getDate()+'</span>'+rs.slice(0,2).map(r=>'<span class="daychip '+(r.status==='Erledigt'?'done':'')+'">'+e(getObj(r.objectId)?.name||r.title)+'</span>').join('')+(rs.length>2?'<span class="more">+'+(rs.length-2)+' weitere</span>':'')+'</button>'}).join('');
+ return header+'<div class="calendar-wrap"><section class="card calendar">'+(calView==='month'?'<div class="weekdays">'+['Mo','Di','Mi','Do','Fr','Sa','So'].map(x=>'<div>'+x+'</div>').join('')+'</div><div class="cal-grid">'+cells+'</div>':monthRows.length?[...new Set(monthRows.map(r=>r.date))].map(d=>'<section class="planner-day"><div class="planner-day-head"><strong>'+e(fmt(d))+'</strong></div>'+calendarDayRows(monthRows.filter(r=>r.date===d))+'</section>').join(''):'<p class="sub">Keine Einsätze im Monat.</p>')+'</section><section class="card dayaside"><div class="sectionhead"><h2>'+e(fmt(selection))+'</h2>'+btn('＋','planner-menu','small','data-date="'+e(selection)+'"')+'</div>'+calendarDayRows(filtered.filter(r=>r.date===selection))+'</section></div>';
+}
+
+function legacyCalendar(){if(['day','week'].includes(calView))calView='month';
  let y=month.getFullYear(),m=month.getMonth(),off=(new Date(y,m,1).getDay()+6)%7,days=new Date(y,m+1,0).getDate(),n=Math.ceil((off+days)/7)*7;
  let daily=groupedJobs(state.jobs.filter(t=>t.date===selection)),monthJobs=groupedJobs(state.jobs.filter(t=>dt(t.date).getMonth()===m&&dt(t.date).getFullYear()===y));
  const cells=Array.from({length:n},(_,i)=>{let d=new Date(y,m,1-off+i,12),ds=key(d),ts=groupedJobs(state.jobs.filter(t=>t.date===ds)).concat(window.Workflow?Workflow.calendarItems(ds):[]);return '<button class="day '+(d.getMonth()!==m?'out ':'')+(ds===selection?'sel ':'')+(ds===today()?'today':'')+'" data-action="pick-day" data-date="'+ds+'" aria-label="'+e(fmt(ds))+' '+ts.length+' Aufträge"><span class="daynum">'+d.getDate()+'</span>'+ts.slice(0,2).map(t=>'<span class="daychip '+(t.status==='Erledigt'?'done':t.priority!=='Normal'?'high':'')+'">'+e(t.title)+'</span>').join('')+(ts.length>2?'<span class="more">+'+(ts.length-2)+' weitere</span>':'')+'</button>'}).join('');
@@ -395,9 +467,9 @@ function meterCell(g,p,selected=false){
 function meterNameCell(g){return '<th scope="row" class="meter-name-col"><button type="button" class="meter-name-button" data-action="meter-detail" '+meterAttrs(g)+'><strong>'+e(g.owner)+'</strong><span>'+e([g.location,g.kind,g.unit].filter(Boolean).join(' · '))+'</span><small>'+e(g.serial||g.name)+'</small></button></th>'}
 function meterTable(gs,year=false){
  const periods=year?Array.from({length:12},(_,i)=>meterMonth.slice(0,4)+'-'+String(i+1).padStart(2,'0')):[meterMove(meterMonth,-1),meterMonth];
- return '<div class="meter-scroll"><table class="meter-table '+(year?'meter-year-table':'meter-month-table')+'"><thead><tr><th scope="col" class="meter-name-col">Zähler / Standort</th>'+periods.map(p=>'<th scope="col" class="'+(p===meterMonth?'active-month':'')+'">'+e(year?fmt(p+'-01',{month:'short'}):meterMonthLabel(p,true))+'</th>').join('')+(year?'':'<th scope="col">Verbrauch</th><th scope="col">Foto</th>')+'</tr></thead><tbody>'+gs.map(g=>{
+ return '<div class="meter-scroll"><table class="meter-table '+(year?'meter-year-table':'meter-month-table')+'"><thead><tr><th scope="col" class="meter-name-col">Zähler / Standort</th>'+periods.map(p=>'<th scope="col" class="'+(p===meterMonth?'active-month':'')+'">'+e(year?fmt(p+'-01',{month:'short'}):meterMonthLabel(p,true))+'</th>').join('')+(year?'':'<th scope="col">Verbrauch</th><th scope="col">Foto</th><th scope="col">Zuletzt bearbeitet</th>')+'</tr></thead><tbody>'+gs.map(g=>{
  const cur=meterReading(g,meterMonth),delta=meterConsumption(g,meterMonth);
- return '<tr>'+meterNameCell(g)+periods.map(p=>meterCell(g,p,p===meterMonth)).join('')+(year?'':'<td class="meter-delta">'+(delta.value!==undefined?'<strong>'+e(meterNum(delta.value))+'</strong> <small>'+e(g.unit)+'</small>':'<span class="muted">–</span>')+(delta.message?'<small class="'+(delta.warning?'meter-alert':'muted')+'">'+e(delta.message)+'</small>':'')+(cur?.duplicates?'<small class="meter-alert">Mehrere Ablesungen prüfen</small>':'')+'</td><td><button class="meter-photo-action" data-action="meter-read" '+meterAttrs(g,meterMonth)+' aria-label="'+e('Zählerfoto '+g.owner)+'">'+(cur?.photos?.length?'▧ '+cur.photos.length:'＋ Foto')+'</button></td>')+'</tr>';
+ return '<tr>'+meterNameCell(g)+periods.map(p=>meterCell(g,p,p===meterMonth)).join('')+(year?'':'<td class="meter-delta">'+(delta.value!==undefined?'<strong>'+e(meterNum(delta.value))+'</strong> <small>'+e(g.unit)+'</small>':'<span class="muted">–</span>')+(delta.message?'<small class="'+(delta.warning?'meter-alert':'muted')+'">'+e(delta.message)+'</small>':'')+(cur?.duplicates?'<small class="meter-alert">Mehrere Ablesungen prüfen</small>':'')+'</td><td><button class="meter-photo-action" data-action="meter-read" '+meterAttrs(g,meterMonth)+' aria-label="'+e('Zählerfoto '+g.owner)+'">'+(cur?.photos?.length?'▧ '+cur.photos.length:'＋ Foto')+'</button></td><td class="meter-editor">'+e(cur?.record&&window.Cloud?.configured?staffName(Cloud.lastEditor('meters',cur.record.id), '–'):'–')+'</td>')+'</tr>';
  }).join('')+'</tbody></table></div>';
 }
 function meterPhotos(gs){
@@ -409,7 +481,7 @@ function meterSections(gs){
 }
 function meters(){
  const gs=meterGroups(),done=gs.filter(g=>g.readings.has(meterMonth)).length,percent=gs.length?Math.round(done/gs.length*100):0;
- return heading('Zählerstände','', '<div class="inline">'+btn('PDF / E-Mail','meter-export','')+btn('＋ Zähler','new-meter','primary')+'</div>')+
+ return heading('Zählerstände','', '<div class="inline">'+btn('Foto scannen','meter-scan','primary','data-object="'+e(meterObjectFilter)+'" data-period="'+e(meterMonth)+'"')+btn('PDF / E-Mail','meter-export','')+btn('＋ Zähler','new-meter','')+'</div>')+
  '<section class="card meter-controls"><div class="meter-toolbar"><div class="meter-object-control"><label for="meter-filter">Objekt</label><select class="field" id="meter-filter">'+meterObjectOptions(meterObjectFilter)+'</select></div><div class="meter-period-control"><label for="meter-period">'+(meterTab==='year'?'Jahr / Monat':'Ablesemonat')+'</label><div class="meter-period-nav">'+btn('‹','meter-prev','small','aria-label="Vorheriger Zeitraum"')+'<input class="field" type="month" id="meter-period" value="'+e(meterMonth)+'" aria-label="Ablesemonat">'+btn('›','meter-next','small','aria-label="Nächster Zeitraum"')+'</div></div></div>'+
  '<div class="meter-tabs" role="group" aria-label="Zähleransicht">'+[['month','Ablesung'],['year','Jahresübersicht'],['photos','Fotos']].map(([k,label])=>btn(label,'meter-tab',meterTab===k?'primary':'','data-tab="'+k+'" aria-pressed="'+(meterTab===k)+'"')).join('')+'</div>'+
  (meterTab==='month'?'<div class="meter-progress"><div><strong>'+done+' von '+gs.length+' erfasst</strong><span>'+e(meterMonthLabel(meterMonth))+'</span></div><div class="meter-progress-bar" role="progressbar" aria-valuenow="'+percent+'" aria-valuemin="0" aria-valuemax="100" aria-label="Ablesefortschritt"><span style="width:'+percent+'%"></span></div></div>':'')+'</section>'+
@@ -424,7 +496,7 @@ function openWorkerMeters(oid){
  const val=(g,period)=>{const r=g.readings.get(period);return '<td><button class="meter-cell-button" data-action="meter-read" '+meterAttrs(g,period)+' '+(!Cloud.can('meters')?'disabled':'')+'>'+e(r?num(r.value):'＋')+'</button></td>';};
  const table='<div class="meter-scroll"><table class="meter-table"><thead><tr><th>'+e(L('Zähler / Standort'))+'</th>'+periods.map(v=>'<th>'+e(label(v))+'</th>').join('')+(workerMeterView==='month'?'<th>'+e(L('Verbrauch'))+'</th>':'')+'</tr></thead><tbody>'+gs.map(g=>'<tr><th>'+e(g.owner)+'<small style="display:block">'+e(g.location+' · '+g.unit)+'</small></th>'+periods.map(v=>val(g,v)).join('')+(workerMeterView==='month'?'<td>'+e(meterConsumption(g,p).value===undefined?'–':num(meterConsumption(g,p).value))+'</td>':'')+'</tr>').join('')+'</tbody></table></div>';
  const photos=gs.map(g=>{const r=g.readings.get(p);return '<div class="wf-card"><strong>'+e(g.owner)+'</strong><p>'+e(g.location+' · '+g.serial)+'</p>'+((r?.photos||[]).map(v=>'<img class="wf-photo" src="'+e(v)+'" alt="'+e(L('Zählerfoto'))+'">').join('')||'<p>'+e(L('Kein Foto'))+'</p>')+(Cloud.can('meters')?btn(tr('readMeter'),'meter-read','small',meterAttrs(g,p)):'')+'</div>';}).join('');
- mf(tr('meters')+' · '+o.name,control+'<p>'+gs.filter(g=>g.readings.has(p)).length+' / '+gs.length+' '+e(tr('recorded'))+'</p>'+(gs.length?(workerMeterView==='photos'?photos:table):'<p>'+e(tr('noMeters'))+'</p>'),btn(tr('close'),'close-modal')+(Cloud.can('meters')&&gs.length?btn(L('Monat erfassen'),'meter-bulk','primary','data-object="'+e(oid)+'"'):''));
+ mf(tr('meters')+' · '+o.name,control+'<p>'+gs.filter(g=>g.readings.has(p)).length+' / '+gs.length+' '+e(tr('recorded'))+'</p>'+(gs.length?(workerMeterView==='photos'?photos:table):'<p>'+e(tr('noMeters'))+'</p>'),btn(tr('close'),'close-modal')+(Cloud.can('meters')?btn(L('Foto scannen'),'meter-scan','primary','data-object="'+e(oid)+'" data-period="'+e(p)+'"'):'')+(gs.length?btn(L('PDF / E-Mail'),'meter-export','','data-object=+e(oid)+ data-period=+e(p)+'):'')+(Cloud.can('meters')&&gs.length?btn(L('Monat erfassen'),'meter-bulk','primary','data-object="'+e(oid)+'"'):''));
  meterMonth=p;document.getElementById('worker-meter-period').onchange=ev=>{if(validMeterMonth(ev.target.value)){workerMeterPeriod=ev.target.value;openWorkerMeters(oid);}};modal.querySelectorAll('[data-worker-meter-view]').forEach(b=>b.onclick=()=>{workerMeterView=b.dataset.workerMeterView;openWorkerMeters(oid);});
 }
 function selectedMeter(id,objectId){return meterGroups(state.meters,'all').find(g=>g.id===id&&g.objectId===objectId)}
@@ -450,7 +522,7 @@ function meterApplyRecords(records,message){
  if(!persist()){state.meters=old;return}modal.close();render();notify(message);
 }
 function meterReadForm(id,objectId,p){
- const g=selectedMeter(id,objectId);if(!g||!validMeterMonth(p))return;
+ const g=selectedMeter(id,objectId);if(!g||!validMeterMonth(p)||!meterExportAllowed(objectId))return;
  const r=meterReading(g,p),last=[...g.readings.values()].filter(x=>x.period<p&&x.serial).sort((a,b)=>b.period.localeCompare(a.period))[0],old=r?.record,serial=r?r.serial:last?.serial||g.serial;
  let pics=[...(r?.photos||[])],busy=false;
  const markup=()=>pics.map((photo,i)=>'<div class="photo-tile"><img src="'+photo+'" alt="'+e(L('Zählerfoto'))+' '+(i+1)+'"><button class="btn small" type="button" data-remove-reading-photo="'+i+'">'+e(L('Entfernen'))+'</button></div>').join('');
@@ -468,7 +540,7 @@ function meterReadForm(id,objectId,p){
  };
 }
 function meterBulk(objectId){
- const gs=meterGroups(state.meters,objectId);if(!gs.length)return;
+ if(!meterExportAllowed(objectId))return;const gs=meterGroups(state.meters,objectId);if(!gs.length)return;
  mf(L('Monat erfassen')+' – '+meterMonthLabel(meterMonth),'<form id="bulk-meter-form">'+inp(L('Ablesedatum für neue Werte (optional)'),'date',meterMonth===today().slice(0,7)?today():'','date')+'<p class="sub">'+e(L('Leere Felder bleiben unverändert. Zählerwechsel und Fotos über die einzelne Ablesung erfassen.'))+'</p><div class="meter-bulk-list">'+gs.map((g,i)=>{const r=meterReading(g,meterMonth),prev=meterReading(g,meterMove(meterMonth,-1));return '<label class="meter-bulk-row"><div><strong>'+e(g.owner)+'</strong><small>'+e(g.location+(prev?' · Vormonat '+meterNum(prev.value)+' '+g.unit:''))+'</small></div><input class="field" type="number" step="any" min="0" inputmode="decimal" name="value_'+i+'" aria-label="'+e(g.owner+' '+g.location+' Zählerstand')+'" value="'+e(r?.value??'')+'" placeholder="–"></label>'}).join('')+'</div></form>',btn(L('Abbrechen'),'close-modal')+'<button type="submit" class="btn primary" form="bulk-meter-form">'+e(L('Ablesungen speichern'))+'</button>');
  $('#bulk-meter-form').onsubmit=ev=>{ev.preventDefault();const d=Object.fromEntries(new FormData(ev.target)),records=[];if(d.date&&!validDate(d.date))return;
   for(let i=0;i<gs.length;i++){const g=gs[i],v=d['value_'+i],r=meterReading(g,meterMonth),prev=meterReading(g,meterMove(meterMonth,-1));if(v===''||+v===r?.value)continue;if(!Number.isFinite(+v)||+v<0)return;
@@ -487,21 +559,110 @@ function meterPlan(){
   const old=state.jobs;state.jobs=[...old,job];if(!persist()){state.jobs=old;return}modal.close();render();notify('Monatliche Ablesung im Kalender angelegt.');
  };
 }
-function meterExportDialog(selected=meterObjectFilter){
- mf('Zählerprotokoll – PDF / E-Mail','<form id="meterexportform"><label for="export-object">Objekt auswählen</label><select class="field" id="export-object" name="object">'+meterObjectOptions(selected)+'</select>'+inp('Berichtsmonat','period',meterMonth,'month','required')+sel('Tabellenumfang','scope',['Jahresübersicht','Monat mit Vormonat'],'Jahresübersicht')+'<p class="sub">Tabellenübersicht plus Fotos des Berichtsmonats, mit Firmenlogo. Beim E-Mail-Versand die heruntergeladene PDF im E-Mail-Programm anhängen.</p></form>',btn('Abbrechen','close-modal')+'<button type="submit" name="mode" value="share" form="meterexportform" class="btn">PDF teilen</button><button type="submit" name="mode" value="mail" form="meterexportform" class="btn">PDF + E-Mail</button><button type="submit" name="mode" value="download" form="meterexportform" class="btn primary">PDF herunterladen</button>');
- $('#meterexportform').onsubmit=ev=>{
-  ev.preventDefault();const d=Object.fromEntries(new FormData(ev.target)),gs=meterGroups(state.meters,d.object);if(!gs.length||!validMeterMonth(d.period)){notify('Keine Zähler für diese Auswahl.');return}
-  const periods=d.scope==='Jahresübersicht'?Array.from({length:12},(_,i)=>d.period.slice(0,4)+'-'+String(i+1).padStart(2,'0')):[meterMove(d.period,-1),d.period];
+function scanMeterAllowed(oid){
+ return meterExportAllowed(oid)&&!!getObj(oid)&&(!window.Cloud?.configured||Cloud.can('meters'));
+}
+function openMeterScan(oid='',period=meterMonth){
+ if(window.Cloud?.configured&&!Cloud.can('meters')){notify(L('Keine Bearbeitungsfreigabe.'));return;}
+ const allowedObjects=state.objects.filter(o=>scanMeterAllowed(o.id));
+ if(!allowedObjects.length){notify(L('Keine freigegebenen Objekte.'));return;}
+ const selected=allowedObjects.some(o=>o.id===oid)?oid:'',account=window.Cloud?.currentEmail?.()||'';
+ mf(L('Zähler per Foto erfassen'),'<form id="meter-scan-start">'+(selected?'<p><strong>'+e(getObj(selected).name)+'</strong></p><input type="hidden" name="object" value="'+e(selected)+'">':'<label>'+e(L('Objekt auswählen'))+'<select class="field" name="object" required><option value="">'+e(L('Bitte auswählen'))+'</option>'+allowedObjects.map(o=>'<option value="'+e(o.id)+'">'+e(o.name)+'</option>').join('')+'</select></label>')+inp(L('Ablesemonat'),'period',validMeterMonth(period)?period:today().slice(0,7),'month','required')+'<p class="sub">'+e(L('Fotografiere den Zähler so, dass Nummer und Anzeige gut lesbar sind. Die Erkennung schlägt Werte vor; du prüfst und speicherst sie.'))+'</p><div class="meter-file-row"><label class="btn primary" for="scan-camera">'+e(L('Kamera öffnen'))+'</label><input id="scan-camera" type="file" accept="image/*" capture="environment" class="sr-only"><label class="btn" for="scan-gallery">'+e(L('Fotos auswählen'))+'</label><input id="scan-gallery" type="file" accept="image/*" class="sr-only"></div><p id="scan-message" class="sub" role="status"></p><div id="scan-preview"></div></form>',btn(L('Abbrechen'),'close-modal')+btn(L('Manuell erfassen'),'meter-scan-manual','', 'data-id="'+e(selected)+'"'));
+ const f=$('#meter-scan-start'),msg=$('#scan-message');let busy=false;
+ const load=async ev=>{
+  if(busy)return;const file=ev.target.files[0],objectId=f.elements.object.value,p=f.elements.period.value;if(!file)return;
+  if(!scanMeterAllowed(objectId)||!validMeterMonth(p)){notify(L('Bitte ein freigegebenes Objekt auswählen.'));ev.target.value='';return;}
+  if(file.size>25000000){notify(L('Foto ist zu groß.'));return;}
+  busy=true;for(const el of f.querySelectorAll('input,select'))el.disabled=true;msg.textContent=L('Foto wird gelesen …');
+  const current=()=>f.isConnected&&modal.open&&(window.Cloud?.currentEmail?.()||'')===account&&scanMeterAllowed(objectId);
+  let photo;try{photo=await compressPhoto(file);}catch{if(current())notify(L('Foto konnte nicht gelesen werden.'));busy=false;for(const el of f.querySelectorAll('input,select'))el.disabled=false;return;}
+  if(!current())return;$('#scan-preview').innerHTML='<img class="scan-preview" src="'+e(photo)+'" alt="'+e(L('Zählerfoto'))+'">';
+  // The uncompressed image is sent only to the local OCR worker. The saved photo follows existing size limits.
+  let result='',failed=false;
+  try{result=await MeterOCR.recognize(file,v=>{if(current())msg.textContent=L('Foto wird gelesen …')+(v>0?' '+Math.round(v*100)+' %':'');});}catch{failed=true;}
+  if(current())meterScanReview(objectId,p,photo,result,failed);
+ };
+ $('#scan-camera').onchange=load;$('#scan-gallery').onchange=load;
+}
+function scanManual(){
+ const f=$('#meter-scan-start'),id=f?.elements.object.value,p=f?.elements.period.value;if(!scanMeterAllowed(id)||!validMeterMonth(p)){notify(L('Bitte ein freigegebenes Objekt auswählen.'));return;}
+ meterScanReview(id,p,'','',true);
+}
+function meterScanReview(oid,period,photo,recognized,failed){
+ if(!scanMeterAllowed(oid)||!validMeterMonth(period))return;
+ const gs=meterGroups(state.meters,oid),known=gs.map(g=>({id:g.id,serials:[...new Set([g.serial,meterReading(g,period)?.serial].filter(Boolean))],register:g.register}));
+ const guess=MeterOCR.analyse(recognized,known),matched=gs.find(g=>g.id===guess.meterId),account=window.Cloud?.currentEmail?.()||'';
+ mf(L('Zählerstand prüfen'),'<form id="meter-scan-review"><p><strong>'+e(getObj(oid).name)+'</strong> · '+e(meterMonthLabel(period))+'</p>'+(photo?'<img class="scan-preview" src="'+e(photo)+'" alt="'+e(L('Zählerfoto'))+'">':'')+'<p class="notice">'+e(failed?L('Keine automatische Erkennung verfügbar. Du kannst alles manuell eingeben.'):matched?L('Zählernummer erkannt. Bitte Nummer, Zuordnung und Stand prüfen.'):L('Keine eindeutige Zählerzuordnung. Bitte Zähler auswählen oder neu anlegen.'))+'</p><label>'+e(L('Zähler auswählen'))+'<select class="field" name="meter" required><option value="">'+e(L('Bitte auswählen'))+'</option>'+gs.map(g=>'<option value="'+e(g.id)+'" '+(g.id===guess.meterId?'selected':'')+'>'+e([g.owner,g.location,g.serial].filter(Boolean).join(' · '))+'</option>').join('')+'<option value="@new">'+e(L('Neuen Zähler anlegen'))+'</option></select></label><div id="scan-new" hidden>'+inp(L('Zählerbesitzer / Bezeichnung'),'owner','','text','maxlength="120"')+inp(L('Standort / Etage'),'location','','text','maxlength="80"')+'<label>'+e(L('Zählerart'))+'<select class="field" name="kind">'+['Strom','Wasser','Gas','Wärme','Sonstiges'].map(k=>'<option value="'+k+'">'+e(L(k))+'</option>').join('')+'</select></label>'+inp(L('Einheit'),'unit','kWh','text','maxlength="20"')+'</div>'+inp(L('Zählernummer'),'serial',guess.serial||matched?.serial||'','text','required maxlength="100"')+inp(L('Zählerstand'),'value',guess.value??'','number','required min="0" step="any" inputmode="decimal"')+inp(L('Ablesedatum (optional)'),'date',period===today().slice(0,7)?today():'','date')+ta(L('Notizen'),'note','')+'<p id="scan-existing" class="sub"></p>'+(recognized?'<details><summary>'+e(L('Erkannten Text anzeigen'))+'</summary><pre class="scan-raw">'+e(recognized.slice(0,2000))+'</pre></details>':'')+'<label class="checkboxrow"><input type="checkbox" name="confirmed" required><span>'+e(L('Ich habe Zähler, Nummer und Stand kontrolliert.'))+'</span></label></form>',btn(L('Abbrechen'),'close-modal')+btn(L('Neues Foto'),'meter-scan','','data-object="'+e(oid)+'" data-period="'+e(period)+'"')+'<button type="submit" class="btn primary" form="meter-scan-review">'+e(L('Speichern'))+'</button>');
+ const f=$('#meter-scan-review');
+ function changed(choose=false){
+  const g=gs.find(m=>m.id===f.elements.meter.value),isNew=f.elements.meter.value==='@new',r=g&&meterReading(g,period);
+  $('#scan-new').hidden=!isNew;for(const el of $('#scan-new').querySelectorAll('input,select'))el.disabled=!isNew;
+  f.elements.owner.required=isNew;f.elements.unit.required=isNew;
+  if(choose&&g){if(!f.elements.serial.value||!guess.serial||guess.meterId)f.elements.serial.value=g.serial||'';f.elements.confirmed.checked=false;}
+  $('#scan-existing').textContent=r?L('Für diesen Monat ist bereits ein Stand gespeichert.')+' '+meterNum(r.value)+' '+g.unit:'';
+ }
+ changed();f.elements.meter.onchange=()=>changed(true);f.elements.kind.onchange=()=>{f.elements.unit.value=['Wasser','Gas'].includes(f.elements.kind.value)?'m³':'kWh';};
+ f.addEventListener('input',ev=>{if(ev.target!==f.elements.confirmed)f.elements.confirmed.checked=false;});
+ f.onsubmit=ev=>{
+  ev.preventDefault();const d=Object.fromEntries(new FormData(f)),serial=d.serial?.trim(),value=Number(d.value);
+  if((window.Cloud?.currentEmail?.()||'')!==account||!scanMeterAllowed(oid)||!d.confirmed||!serial||d.value===''||!Number.isFinite(value)||value<0||(d.date&&!validDate(d.date)))return;
+  const fresh=meterGroups(state.meters,oid),g=fresh.find(m=>m.id===d.meter),conflict=fresh.some(m=>m.id!==d.meter&&MeterOCR.normalize(m.serial)===MeterOCR.normalize(serial));
+  if(conflict){notify(L('Diese Zählernummer ist bereits einem anderen Zähler dieses Objekts zugeordnet.'));return;}
+  let record;
+  if(d.meter==='@new'){
+   if(!d.owner?.trim()||!d.unit?.trim())return;
+   record={id:uid(),objectId:oid,name:[d.owner.trim(),d.location?.trim(),serial].filter(Boolean).join(' · '),owner:d.owner.trim(),location:d.location?.trim()||'',serial,kind:d.kind,unit:d.unit.trim(),register:d.kind==='Strom'?'1.8.0':'',period,value,date:d.date||period+'-01',...(d.date?{}:{dateUnknown:true}),note:d.note,photos:photo?[photo]:[]};
+  }else if(g){
+   const old=meterReading(g,period),previous=[...g.readings.values()].filter(r=>r.period<period).sort((a,b)=>b.period.localeCompare(a.period))[0];
+   if(old?.record&&!confirm(L('Für diesen Monat ist bereits ein Stand gespeichert. Möchtest du ihn aktualisieren?')))return;
+   if(g.serial&&MeterOCR.normalize(g.serial)!==MeterOCR.normalize(serial)&&!confirm(L('Die Zählernummer ist anders. Zählerwechsel bestätigen?')))return;
+   if(previous&&MeterOCR.normalize(previous.serial)===MeterOCR.normalize(serial)&&value<previous.value&&!confirm(L('Der Stand ist niedriger als zuvor. Trotzdem speichern?')))return;
+   const photos=[...(old?.photos||[])];if(photo&&!photos.includes(photo)){if(photos.length>=4){if(!confirm(L('Bereits 4 Fotos vorhanden. Das letzte Foto ersetzen?')))return;photos.pop();}photos.push(photo);}
+   const note=[old?.record?.note,d.note].filter(Boolean).join('\n');
+   record=meterBuildReading(g,period,value,d.date,serial,note,photos);
+  }else return;
+  meterMonth=period;workerMeterPeriod=period;if(adminCalendarAccess())meterObjectFilter=oid;
+  meterApplyRecords([record],L('Ablesung gespeichert.'));
+ };
+}
+
+function meterExportAllowed(oid){
+ // A role/assignment check is repeated at submission, not only in the UI.
+ return !window.Cloud?.configured||Cloud.canAdmin()||!!(oid&&oid!=='all'&&oid!=='none'&&getObj(oid)&&Cloud.allowed(oid));
+}
+function meterExportDialog(selected=meterObjectFilter,period=meterMonth){
+ if(!meterExportAllowed(selected)){notify(L('Keine Bearbeitungsfreigabe.'));return;}
+ if(typeof window.createMeterOverviewPdf!=='function'){notify(L('PDF konnte nicht erstellt werden.'));return;}
+ const worker=!!(window.Cloud?.configured&&!Cloud.canAdmin()),account=window.Cloud?.currentEmail?.()||'';
+ const scope='<label for="export-scope">'+e(L('Tabellenumfang'))+'</label><select class="field" id="export-scope" name="scope"><option value="year">'+e(L('Jahresübersicht'))+'</option><option value="month" '+(worker?'selected':'')+'>'+e(L('Monat mit Vormonat'))+'</option></select>';
+ mf(L('Zählerprotokoll erstellen'),'<form id="meterexportform">'+(worker?'<p><strong>'+e(getObj(selected)?.name||'')+'</strong></p><input type="hidden" name="object" value="'+e(selected)+'">':'<label for="export-object">'+e(L('Objekt auswählen'))+'</label><select class="field" id="export-object" name="object">'+meterObjectOptions(selected)+'</select>')+inp(L('Berichtsmonat'),'period',validMeterMonth(period)?period:meterMonth,'month','required')+scope+inp(L('E-Mail-Empfänger (optional)'),'recipient',getObj(selected)?.email||'','email')+'<p class="sub">'+e(L('PDF mit Tabelle und Fotos. Über „PDF teilen“ kann die Datei direkt an eine Mail-App übergeben werden. Bei „PDF + E-Mail“ bitte die heruntergeladene PDF selbst anhängen.'))+'</p></form>',(worker?btn(L('Zurück'),'worker-meter-back','','data-object="'+e(selected)+'"'):btn('Abbrechen','close-modal'))+'<button type="submit" value="share" form="meterexportform" class="btn">'+e(L('PDF teilen'))+'</button><button type="submit" value="mail" form="meterexportform" class="btn">'+e(L('PDF + E-Mail'))+'</button><button type="submit" value="download" form="meterexportform" class="btn primary">'+e(L('PDF herunterladen'))+'</button>');
+ const form=$('#meterexportform');if(!worker)form.elements.object.onchange=()=>{form.elements.recipient.value=getObj(form.elements.object.value)?.email||'';};
+ form.onsubmit=ev=>{
+  ev.preventDefault();const d=Object.fromEntries(new FormData(ev.target));
+  if((window.Cloud?.currentEmail?.()||'')!==account||!meterExportAllowed(d.object)||(worker&&d.object!==selected)){notify(L('Keine Bearbeitungsfreigabe.'));return;}
+  if(window.Cloud?.configured&&(Cloud.reportReady?.()===false||Cloud.isPending?.()||Cloud.queueState?.().count||navigator.onLine===false)){notify(L('Bitte zuerst die Ablesungen mit der Cloud synchronisieren.'));return;}
+  const gs=meterGroups(state.meters,d.object);if(!gs.length||!validMeterMonth(d.period)){notify(L('Keine Zähler für diese Auswahl.'));return;}
+  const periods=d.scope==='year'?Array.from({length:12},(_,i)=>d.period.slice(0,4)+'-'+String(i+1).padStart(2,'0')):[meterMove(d.period,-1),d.period];
   const groups=new Map();for(const g of gs){const o=getObj(g.objectId),k=o?.id||'none';if(!groups.has(k))groups.set(k,{name:o?.name||'Ohne Objekt',address:o?[o.address,o.postal,o.city].filter(Boolean).join(' '):'',rows:[]});
    const r=meterReading(g,d.period);groups.get(k).rows.push({owner:g.owner,location:g.location,serial:r?.serial||g.serial,previousSerial:g.previousSerial,register:g.register,unit:g.unit,values:periods.map(p=>g.readings.has(p)?meterNum(g.readings.get(p).value):''),photos:r?.photos||[],date:r?.date?short(r.date):'',note:r?.record?.note?.includes('Originalspalten')?(r.record.note.match(/Vermerk: ([^.]+\.\d{4}(?: \(Jahreszahl unklar, prüfen\))?)/)?.[1]||'Historische Angaben aus Dokumentation; Zählerwechsel prüfen.')+(r.record.note.includes('Juni 2027')?' · Zusätzliche Juni-Spalte mit unklarer Datierung.':''):r?.note||''});
   }
-  try{const blob=window.createMeterOverviewPdf({company:state.company,groups:[...groups.values()],months:periods.map(p=>fmt(p+'-01',{month:'short',year:'2-digit'})),period:meterMonthLabel(d.period),created:short(today())});
-   const name=d.object==='all'?'Alle-Objekte':(getObj(d.object)?.name||'Ohne-Objekt').replace(/[^\p{L}\p{N}-]+/gu,'-').slice(0,80),filename='Zaehlerprotokoll-'+name+'-'+d.period+'.pdf';
-   if(ev.submitter?.value==='share'){const file=new File([blob],filename,{type:'application/pdf'});if(navigator.canShare?.({files:[file]})){navigator.share({files:[file],title:'Zählerprotokoll'}).catch(err=>{if(err.name!=='AbortError'){download(filename,blob,'application/pdf');notify('PDF heruntergeladen.')}});modal.close();return}}download(filename,blob,'application/pdf');modal.close();notify('PDF erstellt.');
-   if(ev.submitter?.value==='mail'){const recipient=getObj(d.object)?.email||'',subject='Zählerprotokoll – '+(getObj(d.object)?.name||'Objekte')+' – '+meterMonthLabel(d.period),body='Guten Tag,\n\nanbei das Zählerprotokoll für '+meterMonthLabel(d.period)+'.\n\nMit freundlichen Grüßen\n'+(state.company.name||'');location.href='mailto:'+encodeURIComponent(recipient)+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);}
-  }catch(err){console.error(err);notify('PDF konnte nicht erstellt werden.');}
+  try{
+   const blob=window.createMeterOverviewPdf({company:state.company,groups:[...groups.values()],months:periods.map(p=>fmt(p+'-01',{month:'short',year:'2-digit'})),period:meterMonthLabel(d.period),created:short(today())});
+   const name=d.object==='all'?'Alle-Objekte':(getObj(d.object)?.name||'Ohne-Objekt').replace(/[^\p{L}\p{N}-]+/gu,'-').slice(0,80),filename='Zaehlerprotokoll-'+name+'-'+d.period+'.pdf',subject='Zählerprotokoll – '+(getObj(d.object)?.name||'Objekte')+' – '+meterMonthLabel(d.period),body='Guten Tag,\n\nanbei das Zählerprotokoll für '+meterMonthLabel(d.period)+'.\n\nMit freundlichen Grüßen\n'+(state.company.name||'');
+   const back=()=>{if(worker)openWorkerMeters(selected);else modal.close();};
+   if(ev.submitter?.value==='share'){
+    const file=new File([blob],filename,{type:'application/pdf'});
+    if(navigator.canShare?.({files:[file]})&&navigator.share){
+     navigator.share({files:[file],title:subject,text:body}).then(back).catch(err=>{if(err.name!=='AbortError')notify(L('Teilen nicht möglich. Bitte PDF herunterladen.'));});return;
+    }
+    download(filename,blob,'application/pdf');notify(L('Teilen nicht möglich. PDF heruntergeladen.'));back();return;
+   }
+   download(filename,blob,'application/pdf');back();notify(L('PDF erstellt.'));
+   if(ev.submitter?.value==='mail'){notify(L('Bitte die PDF in der E-Mail anhängen.'));location.href='mailto:'+encodeURIComponent(d.recipient.trim())+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);}
+  }catch(err){console.error(err);notify(L('PDF konnte nicht erstellt werden.'));}
  };
 }
+
 
 function vEscape(value){return String(value??'').replace(/\\/g,'\\\\').replace(/\r?\n|\r/g,'\\n').replace(/;/g,'\\;').replace(/,/g,'\\,')}
 function companyVCard(c=state.company){
@@ -613,7 +774,7 @@ function openJob(id=null,template='',objectId='',dateOverride=''){
   let updated={...t,...data,id:old?.id||uid(),checklist:checks,photos:pics,lat:locChanged?(obj&&norm(data.address)===norm(obj.address)&&norm(data.city)===norm(obj.city)&&norm(data.postal)===norm(obj.postal)?obj.lat??null:null):t.lat,lon:locChanged?(obj&&norm(data.address)===norm(obj.address)&&norm(data.city)===norm(obj.city)&&norm(data.postal)===norm(obj.postal)?obj.lon??null:null):t.lon};
   const previousStatus=old?.status||'';if(old?.cycleStart&&(updated.objectId!==old.objectId||JSON.stringify(jobCats(updated))!==JSON.stringify(jobCats(old)))){notify('Objekt und Kategorie eines Turnus-Einsatzes bleiben fest. Erstelle bei Bedarf einen einzelnen Auftrag.');return;}if(updated.cycleStart&&updated.date<updated.cycleStart){notify('Datum liegt vor dem Beginn des Turnus.');return;}if(updated.cycleStart)updated.repeat='Nie';if(old?.visitGroup&&(updated.date!==old.date||updated.assignee!==old.assignee)){delete old.visitGroup;delete updated.visitGroup;}if(old){Object.assign(old,updated);updated=old;}else state.jobs.push(updated);
   recordCompletion(updated,previousStatus);if(updated.status==='Erledigt')scheduleNext(updated);
-  selection=updated.date;month=dt(selection);if(page==='home')weekStart=startOfWeek(updated.date);modal.close();commit('Auftrag gespeichert.');
+  selection=updated.date;month=dt(selection);if(['home','calendar'].includes(page))weekStart=startOfWeek(updated.date);modal.close();commit('Auftrag gespeichert.');
  };
 }
 function compressPhoto(file){return new Promise((resolve,reject)=>{let url=URL.createObjectURL(file),im=new Image();im.onload=()=>{try{let sc=Math.min(1,900/Math.max(im.width,im.height)),c=document.createElement('canvas'),out='';for(let i=0;i<8;i++){c.width=Math.max(1,Math.round(im.width*sc));c.height=Math.max(1,Math.round(im.height*sc));const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(im,0,0,c.width,c.height);out=c.toDataURL('image/jpeg',Math.max(.45,.78-i*.04));if(out.length<=170000)break;sc*=.83}if(out.length>170000)throw Error('Foto zu groß');resolve(out);}catch(err){reject(err)}finally{URL.revokeObjectURL(url)}};im.onerror=()=>{URL.revokeObjectURL(url);reject(Error('image'))};im.src=url;});}
@@ -738,12 +899,22 @@ document.addEventListener('click',ev=>{
  case 'install-app':installApp();break;
  case 'week-jump':document.querySelector('[data-drop-date="'+b.dataset.date+'"]')?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'});break;
  case 'week-pick-date':{const f=$('#weekdateform');if(f&&validDate(b.dataset.date)){f.elements.date.value=b.dataset.date;f.querySelectorAll('[data-action="week-pick-date"]').forEach(x=>x.classList.toggle('on',x===b));}break;}
- case 'week-prev':weekStart=plusDay(weekStart,-7);render();break;case 'week-next':weekStart=plusDay(weekStart,7);render();break;case 'week-current':weekStart=startOfWeek(today());render();break;case 'week-new-job':openJob(null,'','',b.dataset.date);break;case 'week-plan-object':weekDateDialog('object',id);break;case 'week-plan-turnus':weekDateDialog('turnus',id);break;case 'week-plan-bundle':weekDateDialog('turnus-bundle',id);break;case 'split-due-bundle':splitDueBundle(id);break;case 'detail-visit':detailVisit(id);break;case 'week-move-group':weekDateDialog('visit-group',id);break;case 'split-planned-visit':splitPlannedVisit(id);break;case 'week-move-job':weekDateDialog('job',id);break;case 'new-employee':employeeForm();break;case 'edit-employee':employeeForm(id);break;case 'delete-employee':if(confirm('Mitarbeitende aus der lokalen Liste entfernen?')){state.employees=state.employees.filter(x=>x.id!==id);modal.close();commit('Mitarbeitende entfernt.')}break;case 'invite-employee':inviteEmployee(id);break;case 'copy-invite-link':{navigator.clipboard.writeText(inviteLink()).then(()=>notify('Einladungslink kopiert.')).catch(()=>notify('Bitte den Link manuell kopieren.'));break;}case 'download-vcard':if(state.company.name)download('Visitenkarte.vcf',companyVCard(),'text/vcard;charset=utf-8');break;case 'download-business-qr':{const c=$('#businessqr');if(c?.dataset.ready==='true'){c.toBlob(blob=>{if(!blob)return;const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download='Visitenkarte-QR.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)},'image/png')}else notify('Kein QR-Code verfügbar.');break;}case 'dismiss-company-invite':history.replaceState(null,'',location.pathname+location.search);modal.close();break;case 'accept-company-invite':if(state.company.name&&state.company.name!==b.dataset.company&&!confirm('Vorhandenen Firmennamen ersetzen?'))break;state.company.name=b.dataset.company;history.replaceState(null,'',location.pathname+location.search);modal.close();commit('Firmenname übernommen.');break;case 'new-job':openJob();break;case 'template-job':openJob(null,b.dataset.template);break;case 'object-job':openJob(null,'',id);break;case 'detail-job':detailJob(id);break;case 'edit-job':openJob(id);break;case 'toggle-job':modal.close();toggleJob(getJob(id));break;case 'start-job':{let t=getJob(id);if(window.Cloud?.configured&&!Cloud.can('jobs')&&!Cloud.can('plan')&&!(Cloud.can('damage')&&jobCats(t).includes('Schadensmeldung'))){notify('Keine Bearbeitungsfreigabe.');break;}if(t){t.status='In Arbeit';modal.close();commit('Auftrag in Arbeit.')}break}case 'duplicate-job':{let t=getJob(id);if(t){const {cycleStart,cycleDue,completedOn,completedBy,visitGroup,...copy}=t;state.jobs.push({...copy,id:uid(),status:'Offen',title:t.title+' (Kopie)',nextId:'',checklist:t.checklist.map(c=>({...c,done:false})),photos:[]});modal.close();commit('Auftrag dupliziert.')}break}
+ case 'week-prev':case 'week-next':weekStart=plusDay(weekStart,a==='week-prev'?-7:7);selection=weekStart;month=dt(selection);render();break;case 'week-current':weekStart=startOfWeek(today());selection=today();month=dt(selection);if(adminCalendarAccess()&&page==='home'){calView='week';navTo('calendar');}else render();break;case 'week-new-job':openJob(null,'','',b.dataset.date);break;case 'week-plan-object':weekDateDialog('object',id);break;case 'week-plan-turnus':weekDateDialog('turnus',id);break;case 'week-plan-bundle':weekDateDialog('turnus-bundle',id);break;case 'split-due-bundle':splitDueBundle(id);break;case 'detail-visit':detailVisit(id);break;case 'week-move-group':weekDateDialog('visit-group',id);break;case 'split-planned-visit':splitPlannedVisit(id);break;case 'week-move-job':weekDateDialog('job',id);break;case 'new-employee':employeeForm();break;case 'edit-employee':employeeForm(id);break;case 'delete-employee':if(confirm('Mitarbeitende aus der lokalen Liste entfernen?')){state.employees=state.employees.filter(x=>x.id!==id);modal.close();commit('Mitarbeitende entfernt.')}break;case 'invite-employee':inviteEmployee(id);break;case 'copy-invite-link':{navigator.clipboard.writeText(inviteLink()).then(()=>notify('Einladungslink kopiert.')).catch(()=>notify('Bitte den Link manuell kopieren.'));break;}case 'download-vcard':if(state.company.name)download('Visitenkarte.vcf',companyVCard(),'text/vcard;charset=utf-8');break;case 'download-business-qr':{const c=$('#businessqr');if(c?.dataset.ready==='true'){c.toBlob(blob=>{if(!blob)return;const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download='Visitenkarte-QR.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)},'image/png')}else notify('Kein QR-Code verfügbar.');break;}case 'dismiss-company-invite':history.replaceState(null,'',location.pathname+location.search);modal.close();break;case 'accept-company-invite':if(state.company.name&&state.company.name!==b.dataset.company&&!confirm('Vorhandenen Firmennamen ersetzen?'))break;state.company.name=b.dataset.company;history.replaceState(null,'',location.pathname+location.search);modal.close();commit('Firmenname übernommen.');break;case 'new-job':openJob();break;case 'template-job':openJob(null,b.dataset.template);break;case 'object-job':openJob(null,'',id);break;case 'detail-job':detailJob(id);break;case 'edit-job':openJob(id);break;case 'toggle-job':modal.close();toggleJob(getJob(id));break;case 'start-job':{let t=getJob(id);if(window.Cloud?.configured&&!Cloud.can('jobs')&&!Cloud.can('plan')&&!(Cloud.can('damage')&&jobCats(t).includes('Schadensmeldung'))){notify('Keine Bearbeitungsfreigabe.');break;}if(t){t.status='In Arbeit';modal.close();commit('Auftrag in Arbeit.')}break}case 'duplicate-job':{let t=getJob(id);if(t){const {cycleStart,cycleDue,completedOn,completedBy,visitGroup,...copy}=t;state.jobs.push({...copy,id:uid(),status:'Offen',title:t.title+' (Kopie)',nextId:'',checklist:t.checklist.map(c=>({...c,done:false})),photos:[]});modal.close();commit('Auftrag dupliziert.')}break}
  case 'delete-job':if(confirm(getJob(id)?.cycleStart?'Turnus-Einsatz aus der Planung entfernen? Er erscheint wieder unter den fälligen Einsätzen, sofern der Turnus noch aktiv ist.':'Diesen Auftrag wirklich löschen?')){state.jobs=state.jobs.filter(t=>t.id!==id);modal.close();commit('Auftrag gelöscht.')}break;
- case 'prev-month':case 'next-month':month=new Date(month.getFullYear(),month.getMonth()+(a==='prev-month'?-1:1),1,12);selection=key(month);render();break;
- case 'today':selection=today();month=dt(selection);render();break;
- case 'pick-day':selection=b.dataset.date;month=dt(selection);render();break;
- case 'view-month':case 'view-list':calView=a==='view-month'?'month':'list';render();break;
+ case 'prev-month':case 'next-month':month=new Date(month.getFullYear(),month.getMonth()+(a==='prev-month'?-1:1),1,12);selection=key(month);weekStart=startOfWeek(selection);render();break;
+ case 'today':selection=today();month=dt(selection);weekStart=startOfWeek(selection);render();break;
+ case 'pick-day':selection=b.dataset.date;month=dt(selection);weekStart=startOfWeek(selection);render();break;
+ case 'view-day':case 'view-week':case 'view-month':case 'view-list':calView=a.slice(5);if(['day','week'].includes(calView))weekStart=startOfWeek(selection);render();break;
+ case 'planner-prev-day':case 'planner-next-day':selection=plusDay(selection,a==='planner-prev-day'?-1:1);weekStart=startOfWeek(selection);month=dt(selection);render();break;
+ case 'planner-reset':plannerFilters={staff:'all',object:'all',status:'all'};render();break;
+ case 'planner-week-date':selection=b.dataset.date;month=dt(selection);render();document.querySelector('.planner-day[data-drop-date="'+selection+'"]')?.scrollIntoView({block:'nearest',behavior:'smooth'});break;
+ case 'planner-new':{if(window.Workflow?.adminNew&&window.Cloud?.workflowReady?.())Workflow.adminNew(b.dataset.date,plannerFilters.object==='all'?'':plannerFilters.object);else openJob(null,'',plannerFilters.object==='all'?'':plannerFilters.object,b.dataset.date);break;}
+ case 'planner-menu':{const d=b.dataset.date;mf('Einsatz am '+short(d),'<div class="stack">'+btn('Objekt aus Planung wählen','planner-pick-object','primary','data-date="'+e(d)+'"')+btn('Neuer Einzelauftrag','planner-new','', 'data-date="'+e(d)+'"')+btn('Freier Auftrag ohne Zuweisung','week-new-job','','data-date="'+e(d)+'"')+'</div>',btn('Schließen','close-modal'));break;}
+ case 'planner-pick-object':plannerPickObject(b.dataset.date);break;
+ case 'planner-place':weekDateDialog(b.dataset.type,id,b.dataset.date);break;
+ case 'planner-assignment-edit':Workflow.adminEdit?.(id,b.dataset.date||'');break;
+ case 'planner-assignment-detail':Workflow.adminDetail?.(id);break;
+ case 'worker-meter-back':openWorkerMeters(b.dataset.object);break;
  case 'email-object':composeEmail(id,b.dataset.job);break;case 'email-meter':openEmailCenter('meter',id);break;case 'email-damage':openEmailCenter('damage',id);break;case 'mailcenter-copy':syncEmailForm();copyDraft(emailDraft.recipient,emailDraft.subject,emailDraft.body);break;case 'mail-photo':{const p=getJob(id)?.photos[+b.dataset.index];if(p){const a=document.createElement('a');a.href=p;a.download='Schadensfoto-'+(+b.dataset.index+1)+'.jpg';a.click()}break;}case 'new-object':objectForm();break;case 'edit-object':objectForm(id);break;case 'detail-object':detailObject(id);break;
  case 'delete-object':if(confirm('Objekt löschen? Verknüpfte Aufträge bleiben erhalten.')){state.objects=state.objects.filter(o=>o.id!==id);if(meterObjectFilter===id)meterObjectFilter='all';state.jobs.forEach(t=>{if(t.objectId===id)t.objectId=''});state.meters.forEach(m=>{if(m.objectId===id)m.objectId=''});modal.close();commit('Objekt gelöscht.')}break;
  case 'new-material':materialForm();break;case 'edit-material':materialForm(id);break;case 'material-minus':case 'material-plus':{let m=state.materials.find(m=>m.id===id);if(m){m.qty=Math.max(0,m.qty+(a==='material-plus'?1:-1));commit('Bestand aktualisiert.')}break}
@@ -755,7 +926,8 @@ document.addEventListener('click',ev=>{
  case 'meter-bulk':meterBulk(b.dataset.object);break;
  case 'meter-plan':meterPlan();break;
  case 'object-meters':if(getObj(id)){meterObjectFilter=id;meterTab='month';modal.close();page='meters';render();}break;
- case 'meter-export':meterExportDialog(b.dataset.object||meterObjectFilter);break;case 'view-meter-photo':{const m=state.meters.find(t=>t.id===id),p=m?.photos?.[+b.dataset.index];if(p)mf('Zählerfoto','<img class="meter-photo-full" src="'+p+'" alt="Zählerfoto">',btn('Schließen','close-modal'));break;}case 'new-meter':meterForm();break;case 'edit-meter':meterForm(id);break;case 'delete-meter':if(confirm('Zählerstand löschen?')){state.meters=state.meters.filter(m=>m.id!==id);modal.close();commit('Zählerstand gelöscht.')}break;
+ case 'meter-scan':openMeterScan(b.dataset.object||'',b.dataset.period||meterMonth);break;case 'meter-scan-manual':scanManual();break;
+ case 'meter-export':meterExportDialog(b.dataset.object||meterObjectFilter,b.dataset.period||meterMonth);break;case 'view-meter-photo':{const m=state.meters.find(t=>t.id===id),p=m?.photos?.[+b.dataset.index];if(p)mf('Zählerfoto','<img class="meter-photo-full" src="'+p+'" alt="Zählerfoto">',btn('Schließen','close-modal'));break;}case 'new-meter':meterForm();break;case 'edit-meter':meterForm(id);break;case 'delete-meter':if(confirm('Zählerstand löschen?')){state.meters=state.meters.filter(m=>m.id!==id);modal.close();commit('Zählerstand gelöscht.')}break;
  case 'close-modal':modal.close();break;
  case 'view-photo':{let t=getJob(id),p=t?.photos[+b.dataset.index];if(p)mf('Auftragsfoto','<img style="max-width:100%;max-height:70vh;display:block;margin:auto" src="'+p+'" alt="Auftragsfoto">',btn('Zurück','detail-job','','data-id="'+e(id)+'"'));break}
  case 'toggle-theme':state.prefs.dark=!state.prefs.dark;commit('Design geändert.');break;case 'toggle-tiles':state.prefs.tiles=!state.prefs.tiles;commit(state.prefs.tiles?'Straßenkarte aktiviert.':'Schematische Karte aktiviert.');break;
@@ -776,7 +948,7 @@ function clearDrag(){
 }
 document.addEventListener('pointerdown',ev=>{
  if(window.Cloud?.configured&&!Cloud.can('plan'))return;
- const el=ev.target.closest('[data-drag-type]');if(!el||el.classList.contains('week-done')||page!=='home'||ev.button!==0||ev.target.closest('button:not(.week-tile-title),a,input'))return;
+ const el=ev.target.closest('[data-drag-type]');if(!el||el.classList.contains('week-done')||!['home','calendar'].includes(page)||ev.button!==0||ev.target.closest('button:not(.week-tile-title),a,input'))return;
  if(ev.pointerType==='touch'&&!ev.target.closest('.drag-handle'))return;
  const rect=el.getBoundingClientRect();
  activePointer={id:ev.pointerId,el,x:ev.clientX,y:ev.clientY,dx:Math.min(ev.clientX-rect.left,rect.width/2),dy:Math.min(ev.clientY-rect.top,rect.height/2),moved:false};
@@ -789,13 +961,14 @@ document.addEventListener('pointermove',ev=>{
   p.el.classList.add('dragging');dragGhost=p.el.cloneNode(true);dragGhost.classList.remove('dragging');dragGhost.classList.add('drag-ghost');dragGhost.style.width=p.el.getBoundingClientRect().width+'px';document.body.appendChild(dragGhost);
  }
  ev.preventDefault();dragGhost.style.left=(ev.clientX-p.dx)+'px';dragGhost.style.top=(ev.clientY-p.dy)+'px';
- const day=document.elementFromPoint(ev.clientX,ev.clientY)?.closest('[data-drop-date]');document.querySelectorAll('.week-day.drop-active').forEach(x=>{if(x!==day)x.classList.remove('drop-active')});if(day)day.classList.add('drop-active');
+ const day=document.elementFromPoint(ev.clientX,ev.clientY)?.closest('[data-drop-date]');document.querySelectorAll('[data-drop-date].drop-active').forEach(x=>{if(x!==day)x.classList.remove('drop-active')});if(day)day.classList.add('drop-active');
 },{passive:false});
 document.addEventListener('pointerup',ev=>{
  const p=activePointer;if(!p||p.id!==ev.pointerId)return;
  const item=dragItem,day=p.moved?document.elementFromPoint(ev.clientX,ev.clientY)?.closest('[data-drop-date]'):null;
  if(p.moved){ev.preventDefault();suppressDragClickUntil=Date.now()+250}
  clearDrag();if(!item||!day)return;
+ if(page==='calendar'&&adminCalendarAccess()){if(item.type==='assignment'){Workflow.adminEdit?.(item.id,day.dataset.dropDate);}else weekDateDialog(item.type,item.id,day.dataset.dropDate);return;}
  if(item.type==='job')moveWeekJob(getJob(item.id),day.dataset.dropDate);else if(item.type==='object')planObject(getObj(item.id),day.dataset.dropDate);else if(item.type==='turnus')planDueVisit(getDueVisit(item.id),day.dataset.dropDate);else if(item.type==='turnus-bundle')planDueBundle(getDueBundle(item.id),day.dataset.dropDate);else if(item.type==='visit-group')moveWeekGroup(getVisitGroup(item.id),day.dataset.dropDate);
 });
 document.addEventListener('pointercancel',clearDrag);
@@ -803,7 +976,7 @@ document.addEventListener('click',ev=>{if(Date.now()<suppressDragClickUntil){ev.
 document.addEventListener('keydown',ev=>{if((ev.key==='Enter'||ev.key===' ')&&ev.target.matches('[role="button"][data-action]')){ev.preventDefault();ev.target.click()}});
 document.addEventListener('change',ev=>{
  if(ev.target.id==='meter-filter'){meterObjectFilter=ev.target.value;render();return;} if(ev.target.id==='meter-period'){if(validMeterMonth(ev.target.value)){meterMonth=ev.target.value;render()}return;} 
- const el=ev.target;if(['mailtype','mailobject','mailrecord'].includes(el.id)){if(el.id==='mailtype'){emailDraft.type=el.value;emailDraft.recordId=''}else if(el.id==='mailobject'){emailDraft.objectId=el.value;emailDraft.recordId=''}else emailDraft.recordId=el.value;prepareEmail(emailDraft);render();return;}if(el.dataset.checkJob){let t=getJob(el.dataset.checkJob);if(window.Cloud?.configured&&!Cloud.can('jobs')&&!Cloud.can('plan')&&!(Cloud.can('damage')&&jobCats(t).includes('Schadensmeldung'))){el.checked=!el.checked;notify('Keine Bearbeitungsfreigabe.');return}let c=t?.checklist[+el.dataset.index];if(c){c.done=el.checked;persist();if(employeeActive())Workflow.legacyDetail(t.id);else detailJob(t.id)}}
+ const el=ev.target;if(el.dataset.plannerFilter){plannerFilters[el.dataset.plannerFilter]=el.value;render();return;}if(['mailtype','mailobject','mailrecord'].includes(el.id)){if(el.id==='mailtype'){emailDraft.type=el.value;emailDraft.recordId=''}else if(el.id==='mailobject'){emailDraft.objectId=el.value;emailDraft.recordId=''}else emailDraft.recordId=el.value;prepareEmail(emailDraft);render();return;}if(el.dataset.checkJob){let t=getJob(el.dataset.checkJob);if(window.Cloud?.configured&&!Cloud.can('jobs')&&!Cloud.can('plan')&&!(Cloud.can('damage')&&jobCats(t).includes('Schadensmeldung'))){el.checked=!el.checked;notify('Keine Bearbeitungsfreigabe.');return}let c=t?.checklist[+el.dataset.index];if(c){c.done=el.checked;persist();if(employeeActive())Workflow.legacyDetail(t.id);else detailJob(t.id)}}
  const f={statusfilter:'status',catfilter:'cat',priofilter:'priority'};if(f[el.id]){filters[f[el.id]]=el.value;render()}
  const mf={maptype:'type',mapdate:'date',mapcity:'city',mapstatus:'status',mapcat:'cat',mapobject:'object'};if(mf[el.id]){mapFilter[mf[el.id]]=el.value;placing=null;chosenMapJob=null;render()}
 });
@@ -894,7 +1067,7 @@ function openInvoiceImport(){
 }
 
 $('#importfile').onchange=async ev=>{let f=ev.target.files[0];ev.target.value='';if(!f)return;try{if(window.Cloud?.configured&&(!Cloud.canAdmin()||Cloud.hasRecords()))throw Error('Import ist nur für Administratoren in einem leeren Cloud-Arbeitsbereich möglich.');if(f.size>20e6)throw Error('Datei ist zu groß.');let next=sanitize(JSON.parse(await f.text()));if(window.Cloud?.configured){for(const r of [...next.jobs,...next.meters]){r.photos=await Promise.all(r.photos.map(async p=>p.length>170000?compressPhoto(await (await fetch(p)).blob()):p))}if(next.company.logo.length>170000)next.company.logo=await compressPhoto(await (await fetch(next.company.logo)).blob());}if(confirm('Sicherung laden und aktuelle Daten durch '+next.jobs.length+' Aufträge und '+next.objects.length+' Objekte ersetzen?')){let old=state;state=next;if(!persist()){state=old;notify('Import nicht gespeichert. Bisherige Daten bleiben erhalten.',5000);return}render();notify('Sicherung wiederhergestellt.')}}catch(err){notify('Import fehlgeschlagen: '+err.message,5000)}};
-if(window.Workflow)Workflow.attach({app,modal,state:()=>state,today,plusDay,startOfWeek,validDate,fmt,short,setWeek:d=>{weekStart=startOfWeek(d)},escape:e,notify,render,groupedJobs,dueBundles,jobCats,bundleLabel,getJob,getObj,planDueBundle,planDueVisit,commit,recordCompletion,scheduleNext,workerJobForm,detailJob,detailVisit,meters:()=>{page='meters';return meters();},meterDetail,uid,openMeter:(id)=>{meterObjectFilter=id;return meters();},openWorkerMeters,mf,compressPhoto});
+if(window.Workflow)Workflow.attach({app,modal,state:()=>state,today,plusDay,startOfWeek,validDate,fmt,short,setWeek:d=>{weekStart=startOfWeek(d)},escape:e,notify,render,groupedJobs,dueBundles,jobCats,bundleLabel,getJob,getObj,planDueBundle,planDueVisit,commit,recordCompletion,scheduleNext,workerJobForm,detailJob,detailVisit,meters:()=>{page='meters';return meters();},meterDetail,uid,openMeter:(id)=>{meterObjectFilter=id;return meters();},openWorkerMeters,openMeterScan,mf,compressPhoto});
 if(window.TeamChat)TeamChat.attach({app,modal,mf,state:()=>state,escape:e,uid,getJob,detailJob,compressPhoto});
 if(window.Cloud?.configured)app.hidden=true;
 render();
@@ -910,7 +1083,7 @@ if(window.Cloud?.configured){
  Cloud.start({
   get:()=>state,
   localBackup:()=>originalHasData?localBackup:null,
-  clear:()=>{clearDrag();state=blank();state.prefs=cloudPrefs;dirty=false;page='home';emailDraft={type:'general',objectId:'',recordId:'',recipient:'',subject:'',body:''};filters={q:'',status:'all',cat:'all',priority:'all'};placing=null;chosenMapJob=null;companyLogoDraft='';meterObjectFilter='all';meterMonth=today().slice(0,7);meterTab='month';render();},
+  clear:()=>{clearDrag();plannerFilters={staff:'all',object:'all',status:'all'};plannerMembers=[];plannerMemberKey='';plannerMemberAt=0;state=blank();state.prefs=cloudPrefs;dirty=false;page='home';emailDraft={type:'general',objectId:'',recordId:'',recipient:'',subject:'',body:''};filters={q:'',status:'all',cat:'all',priority:'all'};placing=null;chosenMapJob=null;companyLogoDraft='';meterObjectFilter='all';meterMonth=today().slice(0,7);meterTab='month';render();},
   normalize:s=>sanitize(s),
   set:s=>{state=s;dirty=false;render();},
   refresh:render,
