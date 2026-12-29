@@ -346,3 +346,24 @@ button.wf-object{text-align:start;display:flex;flex-direction:row;align-items:ce
 .wf-equipment-item h3,.wf-equipment-item p,.wf-request-card p{margin:0;overflow-wrap:anywhere}
 .wf-device-note{white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:350px){.wf-report-tile{padding:10px;min-height:104px}.wf-report-tile strong{font-size:14px}.wf-chat-count{inset-inline-end:-7px}}
+
+/* Release information uses existing card and button colours in both themes. */
+.app-release{display:grid;gap:10px;min-width:0}
+.app-release h2,.app-release p,.app-release-banner p{margin:0}
+.release-info{margin:0;display:grid;gap:0}
+.release-info div{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--wf-border,var(--line))}
+.release-info dt{color:var(--wf-muted,var(--muted));font-size:13px}
+.release-info dd{margin:0;text-align:end;font-variant-numeric:tabular-nums}
+.release-status,.release-compact-label{color:var(--wf-muted,var(--muted));font-size:13px}
+.release-notice{font-size:13px;color:var(--wf-text,var(--ink));line-height:1.45}
+.release-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.release-actions .btn{min-height:40px}
+.app-release-compact{border-top:1px solid var(--line);margin-top:14px;padding-top:12px;gap:7px}
+.app-release-compact .release-actions .btn{font-size:12px;min-height:35px}
+.app-release-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 24px;border-bottom:1px solid var(--line);background:var(--panel);color:var(--ink)}
+.app-release-banner [data-release-status]{font-weight:650;font-size:14px}
+.app-release-banner [data-release-notice]{margin-top:5px}
+.app-release-banner[hidden],.app-release [hidden],.app-release-banner [hidden]{display:none!important}
+.wf-shell .app-release-banner{padding:10px 16px;background:var(--wf-card);color:var(--wf-text);border-color:var(--wf-border)}
+.wf-shell .release-actions .btn,.wf-shell .app-release-banner .btn{min-height:44px}
+@media(max-width:600px){.app-release-banner{padding:10px 14px}.app-release-banner>div{flex:1;min-width:150px}.release-actions .btn{flex-grow:1}.app-release-compact .release-actions .btn{min-height:40px}}

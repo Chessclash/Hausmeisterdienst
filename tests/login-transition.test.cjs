@@ -18,7 +18,7 @@ function fixture({deny=false}={}){
   onSnapshot(ref,options,next,error){const l={ref,next,error,active:true};listeners.push(l);return ()=>{l.active=false;}}};
  const adapter={clear(){window.state=state();window.render();},prefs:()=>({}),normalize:s=>s,set(s){window.state=s;events.push('set');window.render()},refresh(){window.render()},isEditing:()=>false,notify(){}};
  // Test-only injection; leave the shipped cloud API unchanged.
- const source=read('cloud.js').replace('root.Cloud={','root.__loginTest={setup:(a,f)=>{adapter=a;F=f;db={};auth={};},refreshUser,connected:()=>connected};\nroot.Cloud={');
+ const source=read('cloud.js').replace('root.Cloud={',`root.__loginTest={setup:(a,f)=>{adapter=a;F=f;db={};auth={};},refreshUser,connected:()=>connected,reloadBlock:(k,v)=>{if(k==='pending')pending=v;if(k==='workflowPending')workflowPending=v;if(k==='draining')draining=v;if(k==='queue')queue=v;if(k==='failure')failure=v;if(k==='queueHold')queueHold=v;}};\nroot.Cloud={`);
  vm.runInContext(source,ctx);
  const appSource=read('app.js'),start=appSource.indexOf('function render(){'),end=appSource.indexOf(' const displayName=',start);
  assert.ok(start>=0&&end>start,'render guard not found');
@@ -61,4 +61,12 @@ test('same-account reconnect keeps the current tab; actual logout and new login 
  await f.refresh(f.user);await f.membership();assert.equal(f.resets.length,1);
  await f.refresh(null);assert.equal(f.app.hidden,true);assert.equal(f.resets.length,2);
  await f.signIn();assert.equal(f.resets.length,3);f.deliver('records');f.deliver('workflows');ready(f);
+});
+
+test('update restart guard blocks writes, unsynced outbox, recovery and dialogs',async()=>{
+ const f=fixture(),guard=f.window.Cloud.canReloadForUpdate,block=f.window.__loginTest.reloadBlock;
+ await f.signIn();assert.equal(guard(),false);f.deliver('records');f.deliver('workflows');ready(f);assert.equal(guard(),true);
+ for(const k of ['pending','workflowPending','draining','queueHold','failure']){block(k,true);assert.equal(guard(),false,k);block(k,false);assert.equal(guard(),true,k);}
+ block('queue',{entries:[{}]});assert.equal(guard(),false);block('queue',{entries:[]});assert.equal(guard(),true);
+ f.window.document.getElementById('modal').open=true;assert.equal(guard(),false);
 });
