@@ -616,3 +616,44 @@ button.wf-object{text-align:start;display:flex;flex-direction:row;align-items:ce
 #objectmailhint:empty{display:none}
 @media(max-width:390px){.object-mail-contact{flex-wrap:wrap}.object-mail-btn{flex:1;min-width:100%}}
 .darkmode .object-mail-contact{background:var(--surface,#213344);border-color:var(--line,#435969)}
+
+/* 16.3: one clear property surface, compact navigation and signature preview. */
+.center-header{padding:16px;overflow:hidden}
+.center-header h2,.center-header .sub{overflow-wrap:anywhere}
+.center-header>.sub{margin:2px 0 0}
+.center-header .object-mail-contact,.wf-object-head .object-mail-contact{padding:8px 0;margin:10px 0 0;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent}
+.object-mail-recipient{gap:0;min-width:0}
+.object-mail-recipient small{font-size:.84rem;line-height:1.35}
+.object-mail-recipient strong{font-size:.88rem;line-height:1.35}
+.object-mail-btn{font-size:.88rem;padding:8px 10px;min-height:44px;white-space:normal;flex-shrink:0;max-width:52%;text-align:center}
+.object-mail-btn .nav-svg{flex:none;width:18px;height:18px}
+.center-tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.center-tabs .btn{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;white-space:normal;text-align:center;line-height:1.18;font-size:.81rem;padding:7px 3px;min-height:57px;overflow-wrap:anywhere}
+.center-tabs .nav-svg{width:19px;height:19px;flex:none}
+.center-tab-count{display:inline-block;font-size:.72rem;font-weight:750;border-radius:20px;padding:1px 5px;background:var(--red);color:white;vertical-align:middle}
+.center-master{padding:16px}
+.center-master .sectionhead{align-items:center;gap:8px}
+.center-master .sectionhead h2{font-size:1.05rem}
+.center-master .sectionhead .btn{font-size:.8rem;white-space:normal;text-align:center;min-height:44px;max-width:52%}
+.center-master .turnus-summary{margin:8px 0 0}
+.center-compact-facts{margin:10px 0 0;border-top:1px solid var(--line)}
+.center-compact-facts>div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.center-compact-facts dt{color:var(--muted);font-size:.85rem}
+.center-compact-facts dd{margin:0;text-align:end;overflow-wrap:anywhere;font-weight:600;min-width:0}
+.center-note{margin-top:10px;padding-top:8px;border-top:1px solid var(--line);font-size:.9rem}
+.center-note summary{cursor:pointer;min-height:32px;font-weight:600}
+.center-note p{overflow-wrap:anywhere;margin:3px 0}
+.wf-object-head .wf-heading{margin:0}
+.wf-object-head .wf-heading h1{font-size:1.2rem}
+.wf-object-head .wf-heading p{margin:3px 0 0;overflow-wrap:anywhere}
+.email-logo-preview{display:flex;align-items:center;gap:12px;border-top:1px solid var(--line);padding:10px 0;margin:-5px 0 4px}
+.email-logo-preview img{width:72px;height:64px;object-fit:contain;flex:none;border-radius:5px;background:white}
+.email-logo-preview small,.email-logo-help{font-size:.8rem;color:var(--muted);overflow-wrap:anywhere}
+.email-logo-help{margin:4px 0 8px;line-height:1.4}
+.email-send-actions button{white-space:normal;min-height:44px}
+@media(max-width:1150px){.center-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:850px){.center-detail{gap:9px}.center-back{border:0;background:transparent;padding:4px 7px;min-height:44px}.center-header,.center-master{padding:13px}.center-tabs .btn{min-height:52px;font-size:.8rem}}
+@media(max-width:390px){.object-mail-contact{flex-wrap:nowrap;gap:7px}.object-mail-btn{flex:0 1 auto;min-width:0;max-width:48%;font-size:.8rem;padding:7px}.center-header .object-mail-recipient small{font-size:.8rem}.center-master .sectionhead h2{font-size:1rem}}
+.email-compose-controls{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;width:100%}
+.email-compose-controls .btn{min-height:44px;white-space:normal}
+@media(max-width:600px){.email-compose-controls .btn{flex:1 1 40%}.email-compose-controls .btn.primary{flex-basis:100%}}

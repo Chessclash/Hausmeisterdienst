@@ -90,6 +90,19 @@ Object.assign(dictionary,{
  'Empfänger, Betreff und Nachricht ausfüllen.':['Fill in recipient, subject and message.','عمر المستلم والموضوع والرسالة.'],
  'Kopieren nicht möglich. Markiere den Nachrichtentext manuell.':['Cannot copy. Select the message text manually.','ما قدرناش ننسخو النص. حدّدو بيدك.']
 });
+Object.assign(dictionary,{
+ 'Firmenlogo':['Company logo','لوغو الشركة'],
+ 'Logo in der E-Mail-Signatur':['Logo in the email signature','لوغو فالتوقيع ديال الإيميل'],
+ 'Hinweise & Zugang':['Notes & access','ملاحظات والدخول'],
+ 'Mit Logo: E-Mail-Datei öffnen oder formatiert kopieren. Der Textversand öffnet dein E-Mail-Programm ohne Bild.':['With logo: open the email file or copy formatted content. Text-only opens your mail app without the image.','باللوغو: حل ملف الإيميل ولا كوپي المحتوى منسق. النص بوحدو كيحل تطبيق الإيميل بلا تصويرة.'],
+ 'E-Mail mit Logo (.eml)':['Email with logo (.eml)','إيميل باللوغو (.eml)'],
+ 'Mit Logo kopieren':['Copy with logo','كوپي باللوغو'],
+ 'Nur Text öffnen':['Open text only','حل النص بوحدو'],
+ 'E-Mail-Entwurf mit Logo erstellt.':['Email draft with logo created.','توجدت مسودة الإيميل باللوغو.'],
+ 'Bitte Empfänger, Betreff, Nachricht und Firmenlogo prüfen.':['Check the recipient, subject, message and company logo.','راجع المستلم والموضوع والرسالة ولوغو الشركة.'],
+ 'E-Mail mit Logo kopiert.':['Email with logo copied.','تنْسخ الإيميل باللوغو.'],
+ 'Nur Text kopiert. Für das Logo die E-Mail-Datei nutzen.':['Text only copied. Use the email file for the logo.','تنْسخ غير النص. باش تزيد اللوغو استعمل ملف الإيميل.']
+});
 const text=(s)=>{const l=root.Workflow?.language?.();return root.Cloud?.canAdmin?.()||!l||l==='de'?s:dictionary[s]?.[l==='en'?0:1]||s;};
 root.EmployeeText={text,dictionary};
 })(window);

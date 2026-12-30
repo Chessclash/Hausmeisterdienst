@@ -32,7 +32,7 @@ const source=name=>path.join(__dirname,'..',name);
   assert.match(await form.locator('[name=body]').inputValue(),/Schaden: Leuchte/);
   await page.locator('#emailcopy').click();
   assert.match(await page.evaluate(()=>window.copied),/Empfänger: kontakt@example.test/);
-  await page.getByRole('button',{name:'Abbrechen',exact:true}).click();
+  await page.getByRole('button',{name:'Schließen',exact:true}).click();
   await page.locator('.sidebar .admin-more-nav summary').click();
   await page.locator('.sidebar [data-nav="company"]').click();
   await page.locator('#f_emailSignature').fill('Viele Grüße\nMuster-Team');
@@ -41,7 +41,7 @@ const source=name=>path.join(__dirname,'..',name);
   await page.locator('.sidebar [data-nav="objects"]').click();
   await page.getByRole('button',{name:'E-Mail schreiben'}).click();
   assert.match(await form.locator('[name=body]').inputValue(),/Viele Grüße\nMuster-Team$/);
-  await page.getByRole('button',{name:'Abbrechen',exact:true}).click();
+  await page.getByRole('button',{name:'Schließen',exact:true}).click();
   // Employee shell: same real code, restricted role, no live backend.
   await page.setViewportSize({width:390,height:844});
   await page.evaluate(()=>{

@@ -193,12 +193,12 @@ test('object center and global inbox use the very same object-linked reports and
  const reportB=f.record({kind:'request',id:'reqB',objectId:'B',title:'Lampe defekt',category:'Schaden',status:'Neu'});
  const item=f.record({kind:'device',id:'devA',title:'Sauger',category:'Inventar',status:'Einsatzbereit',qty:'1',unit:'Stück'});
  f.records.push(report,reportB,item);
- assert.match(f.W.objectCenter('A','overview'),/Müllbeutel fehlen/);
+ assert.match(f.W.objectCenter('A','reports'),/Müllbeutel fehlen/);
  assert.doesNotMatch(f.W.objectCenter('A','reports'),/Lampe defekt/);
  assert.match(f.W.objectCenter('A','stock'),/Sauger/);
  assert.match(f.W.objectInbox(),/Müllbeutel fehlen/);
  assert.match(f.W.objectInbox(),/Lampe defekt/);
- report.status='Erledigt';assert.doesNotMatch(f.W.objectCenter('A','overview'),/Müllbeutel fehlen/);
+ report.status='Erledigt';assert.match(f.W.objectCenter('A','reports'),/Offen \(0\)/);
  assert.match(f.W.objectCenter('A','reports'),/Müllbeutel fehlen/);
 });
 test('employee object and report list stay scoped and admin object center is denied',()=>{

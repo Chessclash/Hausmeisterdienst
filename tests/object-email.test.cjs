@@ -1,24 +1,24 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8'),src=read('app.js');
 const slice=src.slice(src.indexOf('function defaultEmailSignature('),src.indexOf('function materialForm('));
-function fixture({admin=true,custom='',configured=true}={}){
+function fixture({admin=true,custom='',configured=true,logo=''}={}){
  const objects=[{id:'A',name:'Objekt A',address:'Musterweg 1',contact:'Frau Test',email:'kontakt@example.test'},{id:'B',name:'Objekt B',email:'fremd@example.test'}];
  const meters=[{id:'MA',name:'Strom',objectId:'A',date:'2026-12-29',serial:'SER-A',kind:'Strom',value:42,unit:'kWh'},{id:'MB',name:'Fremder Zähler',objectId:'B',date:'2026-12-29',value:99,unit:'kWh'},{id:'MD',name:'Definition',objectId:'A',date:'2026-12-29',isDefinition:true}];
  const jobs=[{id:'JA',title:'Leuchte',objectId:'A',date:'2026-12-29',categories:['Schadensmeldung'],note:'defekt',status:'Offen',priority:'Normal',photos:[]},{id:'JB',title:'Fremder Schaden',objectId:'B',date:'2026-12-29',categories:['Schadensmeldung'],photos:[]}];
  const reports=[{kind:'request',category:'Schaden',objectId:'A',id:'RA',assignee:'person@example.test',createdOn:'2026-12-29',title:'Tür beschädigt',photos:[]},{kind:'request',category:'Schaden',objectId:'A',id:'RF',assignee:'andere@example.test',createdOn:'2026-12-29',title:'Andere Meldung',photos:[]},{kind:'request',category:'Schaden',objectId:'B',id:'RB',assignee:'person@example.test',createdOn:'2026-12-29',title:'Gesperrte Meldung',photos:[]}];
- const company={name:'Muster Hausservice',street:'Musterweg 1',postal:'12345',city:'Berlin',phone:'030 12345',email:'buero@example.test',website:'https://example.test',...(custom?{emailSignature:custom}:{})};
+ const company={logo,name:'Muster Hausservice',street:'Musterweg 1',postal:'12345',city:'Berlin',phone:'030 12345',email:'buero@example.test',website:'https://example.test',...(custom?{emailSignature:custom}:{})};
  const state={company,objects,meters,jobs,prefs:{name:'Lokaler Name'}};
- let permitted=true,mail='person@example.test',dialog,form,confirmReplace=false;const copied=[],sent=[],notices=[],els={};
+ let permitted=true,mail='person@example.test',dialog,form,confirmReplace=false;const copied=[],sent=[],downloads=[],notices=[],els={};
  const Cloud={configured,canAdmin:()=>admin,allowed:id=>id==='A'&&permitted,currentEmail:()=>mail,workflowData:()=>reports};
  const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  function mf(title,body,foot){dialog={title,body,foot};const elements={type:{value:'general'},record:{value:''}};
   for(const name of ['recipient','subject','body'])elements[name]={value:body.match(new RegExp(name==='body'?'name="body"[^>]*>([^]*?)</textarea>':'name="'+name+'"[^>]*value="([^"]*)"'))?.[1]||''};
   form={elements};els['#emailform']=form;
  }
- const ctx=vm.createContext({window:{Cloud},Cloud,state,e,L:s=>s,navIcon:()=>'',btn:(label,action,cl,attrs)=>'<button data-action="'+action+'" '+attrs+'>'+label+'</button>',getObj:id=>objects.find(o=>o.id===id),getJob:id=>jobs.find(j=>j.id===id),jobCats:j=>j.categories||[],dateSort:(a,b)=>a.date.localeCompare(b.date),short:d=>d,meterPeriod:m=>m.date.slice(0,7),meterMonthLabel:p=>p,mf,$:id=>els[id]??(els[id]={}),inp:(label,name,value)=>'<input name="'+name+'" value="'+e(value)+'">',ta:(label,name,value)=>'<textarea name="'+name+'">'+e(value)+'</textarea>',notify:m=>notices.push(m),confirm:()=>confirmReplace,console});
+ const ctx=vm.createContext({window:{Cloud},Cloud,state,TextEncoder,btoa,Blob,uid:()=> 'test-draft',download:(...args)=>downloads.push(args),e,L:s=>s,navIcon:()=>'',btn:(label,action,cl,attrs)=>'<button data-action="'+action+'" '+attrs+'>'+label+'</button>',getObj:id=>objects.find(o=>o.id===id),getJob:id=>jobs.find(j=>j.id===id),jobCats:j=>j.categories||[],dateSort:(a,b)=>a.date.localeCompare(b.date),short:d=>d,meterPeriod:m=>m.date.slice(0,7),meterMonthLabel:p=>p,mf,$:id=>els[id]??(els[id]={}),inp:(label,name,value)=>'<input name="'+name+'" value="'+e(value)+'">',ta:(label,name,value)=>'<textarea name="'+name+'">'+e(value)+'</textarea>',notify:m=>notices.push(m),confirm:()=>confirmReplace,console});
  vm.runInContext(slice,ctx);
  ctx.copyDraft=(...args)=>copied.push(args);ctx.sendDraft=(...args)=>sent.push(args);
- return {ctx,state,form:()=>form,dialog:()=>dialog,els,notices,copied,sent,allow:v=>{permitted=v},account:v=>{mail=v},confirm:v=>{confirmReplace=v}};
+ return {ctx,state,form:()=>form,dialog:()=>dialog,els,notices,copied,sent,downloads,allow:v=>{permitted=v},account:v=>{mail=v},confirm:v=>{confirmReplace=v}};
 }
 test('automatic shared signature is assembled solely from existing business contact data',()=>{
  const {ctx}=fixture();
@@ -61,8 +61,40 @@ test('same compose dialog prefills, preserves edited message until template repl
  f.allow(false);form.onsubmit({preventDefault(){}});f.els['#emailcopy'].onclick();assert.equal(f.copied.length,1);assert.equal(f.sent.length,0);
 });
 test('new contact shortcut is in admin header and employee object detail, and company editor is admin-only',()=>{
- assert.match(src,/center-header[^\n]*objectMailAction\(o\)[^\n]*center-tabs/);
+ assert.match(src,/center-header[^\n]*objectMailAction\(o\)[^\n]*centerNav\(o\)/);
  assert.match(read('workflow.js'),/api\.objectMailAction\?\.\(o\)/);
  assert.match(src,/E-Mail-Standard-Signatur/);
  assert.match(src,/if\(window\.Cloud\?\.configured&&!Cloud\.canAdmin\(\)\)return;d\.emailSignature/);
+});
+test('branded email draft uses a real inline MIME attachment, UTF-8, and a plain text fallback',()=>{
+ const logo='data:image/jpeg;base64,/9j/2Q==',f=fixture({logo}),{ctx}=f;
+ const subject='Zählerstand – Prüfung 🇩🇪',body='Grüße\n<script>alert(1)</script>\nMuster-Team';
+ const mime=ctx.brandedEmailMime('kontakt@example.test',subject,body,logo,'testing');
+ const parts=mime.split('\r\n'),hdr=parts.find(l=>l.startsWith('Subject: '));
+ assert.equal(Buffer.from(hdr.match(/\?B\?([^?]+)\?=/)[1],'base64').toString('utf8'),subject);
+ assert.match(mime,/X-Unsent: 1/);assert.match(mime,/multipart\/alternative/);assert.match(mime,/multipart\/related/);assert.match(mime,/Content-ID: <logo-testing@auftrag-objekt.local>/);
+ assert.match(mime,/Content-Disposition: inline; filename="Firmenlogo.jpg"\r\n\r\n\/9j\/2Q==/);
+ const plain=parts[parts.indexOf('Content-Type: text/plain; charset=UTF-8')+3];
+ const html=parts.slice(parts.indexOf('Content-Type: text/html; charset=UTF-8')+3,parts.indexOf('--ao-related-testing',parts.indexOf('Content-Type: text/html; charset=UTF-8'))).join('');
+ assert.equal(Buffer.from(plain,'base64').toString('utf8'),body);
+ const decoded=Buffer.from(html,'base64').toString('utf8');
+ assert.match(decoded,/cid:logo-testing@auftrag-objekt.local/);assert.match(decoded,/&lt;script&gt;/);assert.doesNotMatch(decoded,/<script>/);
+ assert.throws(()=>ctx.brandedEmailMime('a@example.test\r\nBcc: other@example.test',subject,body));
+ assert.throws(()=>ctx.brandedEmailMime('a@example.test','foo\nBcc: other@example.test',body));
+ assert.throws(()=>ctx.brandedEmailMime('a@example.test',subject,body,'https://evil.example/image.jpg'));
+});
+test('logo defaults to the existing company profile, and export honors revocation and account switching',()=>{
+ const f=fixture({admin:false,logo:'data:image/jpeg;base64,/9j/2Q=='}),{ctx}=f;
+ ctx.composeEmail('A');assert.match(f.dialog().body,/email-logo-preview/);
+ assert.match(f.dialog().foot,/btn primary[^>]*value="logo"/);
+ assert.match(f.dialog().foot,/Nur Text öffnen/);
+ f.form().onsubmit({preventDefault(){},submitter:{value:'logo'}});
+ assert.equal(f.downloads.length,1);assert.equal(f.downloads[0][0],'E-Mail-Entwurf.eml');assert.equal(f.downloads[0][2],'message/rfc822');
+ f.account('other@example.test');f.form().onsubmit({preventDefault(){},submitter:{value:'logo'}});assert.equal(f.downloads.length,1);
+ f.account('person@example.test');f.allow(false);f.form().onsubmit({preventDefault(){},submitter:{value:'logo'}});assert.equal(f.downloads.length,1);
+ assert.equal(f.sent.length,0);
+});
+test('no logo means standard native text path, no misleading export or preview',()=>{
+ const f=fixture();f.ctx.composeEmail('A');
+ assert.doesNotMatch(f.dialog().body,/email-logo-preview/);assert.doesNotMatch(f.dialog().foot,/value="logo"/);assert.match(f.dialog().foot,/E-Mail öffnen/);
 });
