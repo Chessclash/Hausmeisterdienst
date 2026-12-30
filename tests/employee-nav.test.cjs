@@ -5,7 +5,7 @@ function fixture({isAdmin=false,extra=true,inventory=true}={}){
  const objects=[{id:'A',name:'Objekt A',address:'Musterweg 1',city:'Berlin'},{id:'B',name:'Objekt B',address:'Musterweg 2',city:'Berlin'},{id:'C',name:'Objekt C gesperrt',address:'Musterweg 3',city:'Berlin'}];
  const form={elements:{photo:{files:[]}},values:{}},badge={},navButton={setAttribute(k,v){this[k]=v}};
  let count=2,opened=0,handler,available=true,serial=0;
- const Cloud={configured:true,workflowReady:()=>true,inventoryReady:()=>inventory,workflowData:()=>rows,canAdmin:()=>isAdmin,currentEmail:()=>mail,memberName:()=> 'Max',can:()=>true,allowed:id=>isAdmin||id!=='C',chatBadge:()=>count,openChat:()=>{if(!available)return false;opened++;count=0;W.refreshChatBadge();return true;},workflowSave:async(r,rev)=>{writes.push({r,rev});rows.push({...r,revision:1});return 'queued';},logout(){}};
+ const Cloud={configured:true,workflowReady:()=>true,inventoryReady:()=>inventory,workflowData:()=>rows,canAdmin:()=>isAdmin,currentEmail:()=>mail,memberName:()=> 'Max',can:()=>true,allowed:id=>isAdmin||id!=='C',chatBadge:()=>count,openChat:()=>{if(!available)return false;opened++;return true;},workflowSave:async(r,rev)=>{writes.push({r,rev});rows.push({...r,revision:1});return 'queued';},logout(){}};
  const doc={addEventListener:(k,fn)=>handler=fn,querySelector:k=>({'#wf-form':form,'#wf-chat-nav':navButton,'#wf-chat-count':badge})[k]};
  const window={Cloud,Extra:{ready:()=>extra,newButton:()=>'',daySection:()=>'',openNew:(d,id,category)=>{extras.push({d,id,category});return extra;}}};
  const localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},plus=(d,n)=>{const a=new Date(d+'T12:00:00Z');a.setUTCDate(a.getUTCDate()+n);return a.toISOString().slice(0,10)};
@@ -20,9 +20,9 @@ function fixture({isAdmin=false,extra=true,inventory=true}={}){
 }
 test('five employee destinations, no global device tab; chat opens with live count and unavailable feedback',()=>{
  const f=fixture(),html=f.app.innerHTML;
- assert.match(html,/data-id="chat"/);assert.match(html,/aria-label="Chat · 2 neue Direktnachrichten oder Mitteilungen"/);assert.doesNotMatch(html,/data-id="devices"/);assert.equal((html.match(/<nav class="wf-nav"[\s\S]*?<\/nav>/)||[''])[0].match(/<button/g).length,5);
+ assert.match(html,/data-id="chat"/);assert.match(html,/aria-label="Chat · 2 ungelesene Nachrichten"/);assert.doesNotMatch(html,/data-id="devices"/);assert.equal((html.match(/<nav class="wf-nav"[\s\S]*?<\/nav>/)||[''])[0].match(/<button/g).length,5);
  f.setCount(101);assert.equal(f.badge.textContent,'99+');assert.equal(f.badge.hidden,false);
- f.click('chat','chat');assert.equal(f.opened(),1);assert.equal(f.badge.hidden,true);
+ f.click('chat','chat');assert.equal(f.opened(),1);assert.equal(f.badge.hidden,false);f.setCount(0);assert.equal(f.badge.hidden,true);
  f.unavailable();f.click('chat','chat');assert.match(f.notices.at(-1),/Chat derzeit nicht verfügbar/);
 });
 test('equipment list is contextual, no unauthorized object or equipment and direct defect report',async()=>{
@@ -56,7 +56,7 @@ test('report history only contains own permitted notifications; all translations
 });
 test('new chat navigation uses existing authorized cloud transport without duplicate top link; extra category preset',()=>{
  const cloud=read('cloud.js'),extra=read('extra.js');
- assert.match(cloud,/chatReady&&!(?:\(role!=='admin'&&workflowReady\))/);assert.match(cloud,/function openChat\(\).*chatReady\|\|!connected\|\|!current/);assert.match(cloud,/refreshChatBadge/);assert.match(cloud,/arrivals.reduce.+timestamps.filter\(ts=>ts>chatSeen\)/);
+ assert.match(cloud,/chatReady&&!(?:\(role!=='admin'&&workflowReady\))/);assert.match(cloud,/function openChat\(\).*chatReady\|\|!connected\|\|!current/);assert.match(cloud,/refreshChatBadge/);assert.match(cloud,/function chatMarkThread/);assert.match(cloud,/function chatUnread/);
  assert.match(extra,/openNew:\(date,oid,category\).*form\(date,oid,null,category\)/);assert.match(extra,/\[EXTRA,NOTE\].includes\(preset\)/);
 });
 test('new login of same employee resets profile to the plan and keeps saved language',()=>{
