@@ -547,3 +547,28 @@ button.wf-object{text-align:start;display:flex;flex-direction:row;align-items:ce
 #chat-compose .chat-actions .btn{white-space:normal;min-height:44px}
 #chat-send{margin-inline-start:auto;flex:1}
 @media(max-width:370px){.chat-inbox-head{gap:6px}.chat-tabs .btn{font-size:12px;padding:6px 4px}.chat-new{padding:8px 9px}.chat-conversation{grid-template-columns:38px minmax(0,1fr) auto;gap:7px;padding:11px 8px}.chat-avatar{width:38px;height:38px}.chat-conversation-meta{max-width:72px}}
+
+/* V16: object-centred administration. Shared mobile actions retain the established app palette. */
+.object-center{display:grid;grid-template-columns:minmax(230px,30%) minmax(0,1fr);gap:18px;align-items:start}
+.center-list{min-width:0;display:grid;gap:12px;position:sticky;top:12px}
+.center-list .object-search-area{display:grid;gap:8px;max-height:68vh;overflow-y:auto}
+.center-object{display:grid;gap:5px;text-align:left;width:100%;padding:14px;border:1px solid var(--line,#dbe2e7);background:var(--card,#fff);color:inherit;border-radius:12px;cursor:pointer}
+.center-object[hidden]{display:none}
+.center-object.selected{border:2px solid #dba647;background:#fdf3df;padding:13px;color:#192b39}
+.center-object>span{font-size:.86rem;color:#647783}.center-object .badge{justify-self:start}
+.center-detail{min-width:0;display:grid;gap:14px}.center-back{display:none!important}
+.center-header h2{margin-bottom:3px}.center-header>.inline{margin-top:12px}
+.center-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-top:16px}.center-tabs .btn{min-width:0;padding:10px 6px}
+.center-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+.center-facts>div{border:1px solid var(--line,#dbe2e7);padding:11px;border-radius:10px;overflow-wrap:anywhere;display:grid;gap:4px}
+.center-facts small{color:#697e8b}.center-facts p{margin:0}
+.center-report-row,.center-team-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:13px 0;border-bottom:1px solid var(--line,#dbe2e7)}
+.center-report-row:last-child,.center-team-row:last-child{border-bottom:0}
+.center-report-row .wf-grow{flex:1 1 190px;min-width:0;overflow-wrap:anywhere}
+.center-archive{margin-top:16px;border-top:1px solid var(--line,#dbe2e7);padding-top:12px}.center-archive summary{cursor:pointer;font-weight:650}
+.center-team-row{justify-content:space-between}.center-detail .turnus-summary{margin:13px 0}
+@media(max-width:850px){.object-center{grid-template-columns:1fr}.center-list{position:static}.center-list .object-search-area{max-height:none}.object-center:not(.mobile-detail) .center-detail{display:none}.object-center.mobile-detail .center-list{display:none}.center-back{display:inline-flex!important;justify-self:start}.center-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:420px){.center-facts{grid-template-columns:1fr}.center-report-row .wf-grow{flex-basis:100%}.center-report-row button{min-height:44px}}
+.center-tabs{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(max-width:850px){.center-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:420px){.center-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}

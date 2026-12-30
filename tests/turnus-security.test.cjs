@@ -84,3 +84,19 @@ test('fast calendar validation agrees with a real Gregorian calendar across cent
  }
  for(const v of ['0000-02-29','2026-1-01','2026-01-1','2026-02-29','not a date','2026-01-01extra',null])assert.equal(ctx.calendarDate(v),false);
 });
+
+test('expanded recurrence generation matches exact rule windows including 10 fixed slots',()=>{
+ for(const frequency of ['4x wöchentlich','5x wöchentlich','6x wöchentlich','7x wöchentlich','2x monatlich','Vierteljährlich','Halbjährlich','Einmalig','Feste Anzahl im Zeitraum']){
+  const rule={...r,frequency,count:10,end:'2027-01-31'};
+  const periods=frontend.generate(rule,'2028-03-05');assert.ok(periods.length>0,frequency);
+  for(const p of periods){assert.ok(check(p.id,p.start,p.due,p.start,rule),JSON.stringify({frequency,p}));assert.ok(check(p.id,p.start,p.due,p.due,rule));}
+  if(frequency==='Feste Anzahl im Zeitraum'){assert.equal(periods.length,10);assert.match(periods.at(-1).id,/_10$/);assert.equal(check(periods[0].id,periods[0].start,'2027-02-01',periods[0].start,rule),false);}
+ }
+});
+test('fixed occurrence cap and inventory lifecycle are protected by server predicates',()=>{
+ assert.match(extract('ownTurnus'),/turnusSlot\(d.id\) <= rule.count/);
+ assert.match(extract('inventoryEvent'),/d.snapshot == before/);
+ assert.match(extract('inventoryEvent'),/getAfter\(ref\).data.objectId == d.targetObjectId/);
+ assert.match(extract('inventoryEvent'),/!existsAfter\(ref\)/);
+ assert.match(rules,/match \/inventory_history\/\{id\} \{\s*allow read: if admin\(\);\s*allow create: if admin\(\) && inventoryEvent\(id\);\s*allow update, delete: if false/);
+});

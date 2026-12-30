@@ -1,9 +1,9 @@
 /* Offline shell for public GitHub Pages; no external traffic or user data cached. */
-const VERSION='15.9';
-const BUILD='workflow159';
+const VERSION='16.0';
+const BUILD='workflow160';
 const PREFIX='auftrag-objekt-mobile-'+new URL(self.registration.scope).pathname+':';
 const CACHE=PREFIX+'v'+VERSION+'-release';
-const FILES=['./index.html','./style.css?v=workflow159','./app.js?v=workflow159','./nav-icons.js?v=workflow159','./app-version.js?v=workflow159','./extra.js?v=workflow159','./meter-ocr.js?v=workflow159','./vendor/ocr/tesseract.min.js','./vendor/ocr/worker.min.js','./workflow.js?v=workflow159','./firebase-config.js','./cloud.js?v=workflow159','./offline.js?v=workflow159','./employee-i18n.js?v=workflow159','./chat.js?v=workflow159','./qr.js','./meter-pdf.js?v=workflow159','./manifest.webmanifest','./icon.svg','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
+const FILES=['./index.html','./style.css?v=workflow160','./app.js?v=workflow160','./nav-icons.js?v=workflow160','./app-version.js?v=workflow160','./extra.js?v=workflow160','./meter-ocr.js?v=workflow160','./vendor/ocr/tesseract.min.js','./vendor/ocr/worker.min.js','./workflow.js?v=workflow160','./firebase-config.js','./cloud.js?v=workflow160','./offline.js?v=workflow160','./employee-i18n.js?v=workflow160','./chat.js?v=workflow160','./qr.js','./meter-pdf.js?v=workflow160','./manifest.webmanifest','./icon.svg','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
 const urls=FILES.map(f=>new URL(f,self.registration.scope).href);
 const shell=new URL('./index.html',self.registration.scope).href;
 const isOwnShell=html=>html.includes('<meta name="app-release" content="'+VERSION+'">')&&html.includes('<meta name="app-build" content="'+BUILD+'">')&&html.includes('src="app-version.js?v='+BUILD+'"');

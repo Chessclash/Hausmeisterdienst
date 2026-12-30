@@ -140,6 +140,7 @@ function canNav(p){return !configured||role==='admin'||!['materials','company'].
 function canAction(a){
  if(!configured||role==='admin')return true;
  if(workflowReady&&/^(week-plan-turnus|week-plan-bundle|split-due-bundle)$/.test(a))return can('jobs')||can('plan');
+ if(/^center-/.test(a))return false;
  if(/^nav-/.test(a))return canNav(a.slice(4));
  if(/^(delete-|meter-remove-group$|new-object$|edit-object$|new-employee$|edit-employee$|invite-employee$|import-|export-json$|export-csv$|demo$|accept-company-invite$|new-material$|edit-material$|material-|map-place$|map-clear$)/.test(a))return false;
  if(/^(new-job$|object-job$|duplicate-job$|week-new-job$|week-plan-|week-move-|split-due-bundle$|split-planned-visit$|meter-plan$)/.test(a))return can('plan');
@@ -168,8 +169,8 @@ function write(s){
 }
 
 // v10 workflow records live separately so older app versions cannot overwrite them.
-let inventoryReady=false,cancellationReady=false,plannerReady=false,extraReady=false,workflowReady=false,workflowRows=new Map(),workflowStops=[],workflowPending=false,workflowState='inactive';
-function stopWorkflow(){inventoryReady=false;cancellationReady=false;for(const fn of workflowStops)fn();workflowStops=[];plannerReady=false;extraReady=false;workflowReady=false;workflowRows=new Map();workflowPending=false;workflowState='inactive';}
+let objectCenterReady=false,inventoryReady=false,cancellationReady=false,plannerReady=false,extraReady=false,workflowReady=false,workflowRows=new Map(),workflowStops=[],workflowPending=false,workflowState='inactive';
+function stopWorkflow(){objectCenterReady=false;inventoryReady=false;cancellationReady=false;for(const fn of workflowStops)fn();workflowStops=[];plannerReady=false;extraReady=false;workflowReady=false;workflowRows=new Map();workflowPending=false;workflowState='inactive';}
 function workflowRefresh(){
  if(connected)adapter.refresh?.();
  else if(role!=='admin'&&recordsReady&&workflowReady)applyRemote(remote);
@@ -179,14 +180,15 @@ async function startWorkflow(ids,g,sc){
  workflowState='loading';
  try{
   await F.getDocFromServer(F.doc(db,'workflow_meta','access'));
-  let extra=false,planner=false,cancel=false,inventory=false;try{await F.getDocFromServer(F.doc(db,'workflow_meta','extra'));extra=true;}catch{}
+  let extra=false,planner=false,cancel=false,inventory=false,center=false;try{await F.getDocFromServer(F.doc(db,'workflow_meta','extra'));extra=true;}catch{}
   try{await F.getDocFromServer(F.doc(db,'workflow_meta','planner'));planner=true;}catch{}
   try{await F.getDocFromServer(F.doc(db,'workflow_meta','cancel_planning'));cancel=true;}catch{}
   try{await F.getDocFromServer(F.doc(db,'workflow_meta','inventory'));inventory=true;}catch{}
+  try{await F.getDocFromServer(F.doc(db,'workflow_meta','object_center'));center=true;}catch{}
   if(g!==generation||sc!==scopeStamp)return;
-  cancellationReady=cancel;inventoryReady=inventory;
+  cancellationReady=cancel;inventoryReady=inventory;objectCenterReady=center;
   const col=F.collection(db,'workflows'),mine=email(current.email);
-  const qs=role==='admin'?[col]:[...ids.flatMap(id=>[
+  const qs=role==='admin'?[col,...(center?[F.collection(db,'inventory_history')]:[])]:[...ids.flatMap(id=>[
     F.query(col,F.where('kind','==','assignment'),F.where('objectId','==',id),F.where('assignee','==',mine)),
     F.query(col,F.where('kind','==','request'),F.where('objectId','==',id),F.where('assignee','==',mine)),
     F.query(col,F.where('kind','==','device'),F.where('objectId','==',id)),
@@ -207,6 +209,38 @@ async function workflowMembers(){
  const g=generation,sc=scopeStamp, snap=await F.getDocsFromServer(F.collection(db,'members'));
  if(g!==generation||sc!==scopeStamp||role!=='admin')throw Error('Sitzung geändert.');
  return snap.docs.map(d=>{const a=normalizeAccess(d.data());return {email:d.id,name:a.name||d.id,role:a.role,objects:a.role==='admin'?objectOptions().map(o=>o.id):activeIds(a)};}).filter(m=>['member','lead','admin'].includes(m.role));
+}
+// Admin-only, online and revision-checked. Historic snapshots are not visible to employees.
+async function inventoryMove(id,expected,action,target,place,reason,date){
+ if(role!=='admin'||!objectCenterReady||!workflowReady||!connected||pending||workflowPending||queueHold||!current||!navigator.onLine)throw Error('Inventaränderung nur mit aktiver Administratorverbindung möglich.');
+ if(!validId(id)||!['Umgesetzt','Entfernt','Ausgesondert'].includes(action)||!reason?.trim()||reason.length>1000||typeof place!=='string'||place.length>200||!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Bitte gültigen Grund und Datum wählen.');
+ if(action==='Umgesetzt'&&!validId(target)||action==='Entfernt'&&!place.trim())throw Error('Bitte Zielobjekt oder Verbleib angeben.');
+ const g=generation,sc=scopeStamp,mail=email(current.email),uid=current.uid,ref=F.doc(db,'workflows',id),eventId='inv_'+crypto.randomUUID(),historyRef=F.doc(db,'inventory_history',eventId);
+ workflowPending=true;
+ try{
+ await F.runTransaction(db,async tx=>{
+  const snap=await tx.get(ref),old=snap.exists()?snap.data():null;
+  if(!old||old.kind!=='device'||old.category==='Materialbestand'||old.revision!==expected)throw Error('Inventar wurde zwischenzeitlich geändert. Bitte erneut öffnen.');
+  if(action==='Umgesetzt'){if(target===old.objectId)throw Error('Anderes Objekt wählen.');const dest=await tx.get(F.doc(db,'records','objects_'+target));if(!dest.exists()||dest.data().kind!=='objects')throw Error('Zielobjekt nicht verfügbar.');}
+  if(g!==generation||sc!==scopeStamp||role!=='admin')throw Error('Sitzung geändert.');
+  tx.set(historyRef,{id:eventId,kind:'inventory_event',sourceId:id,objectId:old.objectId,targetObjectId:action==='Umgesetzt'?target:'',action,place:action==='Entfernt'?place.trim():'',reason:reason.trim(),date,snapshot:old,actor:mail,createdAt:F.serverTimestamp()});
+  if(action==='Umgesetzt')tx.set(ref,{...old,objectId:target,revision:expected+1,updatedBy:uid,updatedEmail:mail,updatedAt:F.serverTimestamp()});else tx.delete(ref);
+ });
+ if(g!==generation||sc!==scopeStamp)throw Error('Sitzung geändert.');
+ }finally{if(g===generation&&sc===scopeStamp){workflowPending=false;adapter.refresh();scheduleDrain();}}
+}
+async function objectTeam(oid){
+ if(role!=='admin'||!connected||!validId(oid)||!objectOptions().some(o=>o.id===oid))return;
+ const g=generation,sc=scopeStamp;
+ adapter.modal('Objektfreigaben','<p>Mitglieder werden geladen …</p>');
+ try{
+ const ss=await F.getDocsFromServer(F.collection(db,'members'));if(g!==generation||sc!==scopeStamp||role!=='admin')return;
+ const members=ss.docs.map(d=>({mail:d.id,access:normalizeAccess(d.data())})).filter(m=>['member','lead'].includes(m.access.role));
+ adapter.modal('Objektfreigaben · '+objectOptions().find(o=>o.id===oid).name,'<form id="object-team-form"><p class="sub">Nur dauerhafte Freigaben dieses Objekts ändern. Andere Objekte, Vertretungen und Rechte bleiben unverändert.</p>'+members.map(m=>'<label class="checkboxrow"><input type="checkbox" name="member" value="'+esc(m.mail)+'" '+(m.access.objectIds.includes(oid)?'checked':'')+'><span><strong>'+esc(m.access.name||m.mail)+'</strong><small>'+esc(m.access.temporary[oid]>Date.now()?' · Befristete Vertretung aktiv':'')+'</small></span></label>').join('')+'<p id="object-team-msg" role="status"></p></form>','<button class="btn" data-action="close-modal">Abbrechen</button><button type="submit" class="btn primary" form="object-team-form">Freigaben speichern</button>');
+ const form=by('object-team-form');form.onsubmit=async ev=>{ev.preventDefault();const checked=new Set([...form.querySelectorAll('input:checked')].map(e=>e.value)),changed=members.filter(m=>m.access.objectIds.includes(oid)!==checked.has(m.mail)),btn=by('modal').querySelector('[form="object-team-form"]');if(!changed.length){by('modal').close();return;}if(changed.length>20){by('object-team-msg').textContent='Bitte höchstens 20 Freigaben gleichzeitig ändern.';return;}btn.disabled=true;
+ try{await F.runTransaction(db,async tx=>{const refs=changed.map(m=>F.doc(db,'members',m.mail)),snaps=await Promise.all(refs.map(r=>tx.get(r)));if(g!==generation||sc!==scopeStamp||role!=='admin')throw Error('Sitzung geändert.');
+ snaps.forEach((snap,i)=>{const a=snap.exists()?snap.data():null;if(!a||!['member','lead'].includes(a.role))throw Error('Konto geändert; bitte erneut öffnen.');const ids=(a.objectIds||[]).filter(v=>v!==oid);if(checked.has(changed[i].mail))ids.push(oid);if(ids.length>100)throw Error('Maximal 100 Objektfreigaben pro Konto.');const normalized=normalizeAccess(a);tx.set(refs[i],{role:a.role,name:normalized.name,objectIds:ids,temporary:a.temporary||{},permissions:normalized.permissions});});});by('modal').close();adapter.notify('Objektfreigaben gespeichert.');window.dispatchEvent(new Event('object-access-changed'));syncDirectory().catch(()=>{});adapter.refresh();}catch(err){by('object-team-msg').textContent=errorText(err);btn.disabled=false;}};
+ }catch(err){adapter.notify(errorText(err));}
 }
 function validInventoryCreate(d,expected){
  return expected===0&&d.kind==='device'&&['Inventar','Materialbestand'].includes(d.category)&&
@@ -248,7 +282,7 @@ async function workflowSave(data,expected=0){
 // Removal is intentionally online-only and revision checked. Never enqueue deletes
 // in the existing offline outbox, which supports create/update only.
 function untouchedTurnus(p){
- return !!p && /^turnus_[A-Za-z0-9_-]+_[0-9]{8}_[1-3]$/.test(p.id) &&
+ return !!p && /^turnus_[A-Za-z0-9_-]+_[0-9]{8}_[1-9][0-9]?$/.test(p.id) &&
   p.status==='Offen' && !!p.cycleStart && !!p.cycleDue && p.repeat==='Nie' &&
   !p.note && Array.isArray(p.photos) && !p.photos.length && Array.isArray(p.checklist) && !p.checklist.length &&
   !p.nextId && !p.previousId && !p.completedOn && !p.completedBy;
@@ -378,5 +412,5 @@ async function team(){if(!connected)return;const stamp=generation,sc=scopeStamp;
 async function start(a){adapter=a;if(!configured)return;localOriginal=adapter.localBackup();gate('Cloud-Verbindung','<p>Firebase wird geladen …</p>');if(!readyConfig){gate('Firebase noch nicht eingerichtet','<p>Bitte die Web-Konfiguration in firebase-config.js vollständig eintragen.</p>');return;}try{
  const version='13.5.1',baseUrl='https://www.gstatic.com/firebasejs/'+version+'/';const [I,AA,FF]=await Promise.all([import(baseUrl+'firebase-app.js'),import(baseUrl+'firebase-auth.js'),import(baseUrl+'firebase-firestore.js')]);A=AA;F=FF;const app=I.initializeApp(cfg);auth=A.getAuth(app);db=F.getFirestore(app);await A.setPersistence(auth,A.browserLocalPersistence);A.onAuthStateChanged(auth,u=>refreshUser(u));window.addEventListener('online',()=>{if(queue?.entries.length&&connected){queueIssue='';scheduleDrain();}else if(!connected||(!by('modal')?.open&&!adapter.isEditing()))reconnect();});window.addEventListener('offline',loss);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&current&&role!=='admin'){if(!navigator.onLine)loss();else if(!pending&&!workflowPending&&!draining&&!by('modal')?.open){if(queue?.entries.length)scheduleDrain();else reconnect();}}});by('modal').addEventListener('close',()=>{if(deferred&&!pending&&!failure&&connected&&!queue?.entries.length&&!adapter.isEditing())applyRemote(remote);scheduleDrain();});
  }catch(err){gate('Firebase konnte nicht geladen werden','<p>'+esc(errorText(err))+'</p><button class="btn primary" id="cloud-reload-page">Neu laden</button>');by('cloud-reload-page').onclick=()=>location.reload()}}
-root.Cloud={configured,start,canReloadForUpdate,write,decorate,memberForm,chatReady:()=>chatReady,chatBadge:()=>chatBadge,openChat,chatWatch,chatSend,chatSendMany,chatUnread,chatMarkThread,chatRead,chatReadState,chatReceipts,chatPending,workflowReady:()=>workflowReady,inventoryReady:()=>inventoryReady,plannerReady:()=>plannerReady,currentUid:()=>current?.uid||'',extraReady:()=>extraReady,workflowState:()=>workflowState,workflowData:()=>Array.from(workflowRows.values()).map(clone),workflowMembers,workflowSave,cancelPlanning,cancellationReady:()=>cancellationReady,canCancelPlanning,workflowPending:()=>workflowPending,logout,queueState,setOffline,retryQueue,discardQueue,memberName:()=>access.name||email(current?.email),can,canAction,canNav,filterUI,allowed,canAdmin:()=>!configured||role==='admin',isPending:()=>pending,reportReady:()=>!configured||!!(connected&&current&&!pending&&!deferred&&!failure&&!queueHold&&!queue?.entries.length&&navigator.onLine!==false),hasLocalBackup:()=>!!localOriginal,exportLocal:()=>{if(localOriginal)saveRecovery(localOriginal)},hasRecords:()=>remote.size>0,lastEditor:(k,id)=>remote.get(k+'_'+id)?.updatedEmail||'',currentEmail:()=>current?.email||'',get role(){return role},_test:{flatten,changes,parseRecords,stable,normalizeAccess,activeIds,untouchedTurnus,untouchedVisit,validInventoryCreate,validInventoryRequest}};
+root.Cloud={configured,start,canReloadForUpdate,write,decorate,memberForm,chatReady:()=>chatReady,chatBadge:()=>chatBadge,openChat,chatWatch,chatSend,chatSendMany,chatUnread,chatMarkThread,chatRead,chatReadState,chatReceipts,chatPending,workflowReady:()=>workflowReady,inventoryReady:()=>inventoryReady,plannerReady:()=>plannerReady,currentUid:()=>current?.uid||'',extraReady:()=>extraReady,workflowState:()=>workflowState,workflowData:()=>Array.from(workflowRows.values()).map(clone),objectCenterReady:()=>objectCenterReady,inventoryMove,objectTeam,workflowMembers,workflowSave,cancelPlanning,cancellationReady:()=>cancellationReady,canCancelPlanning,workflowPending:()=>workflowPending,logout,queueState,setOffline,retryQueue,discardQueue,memberName:()=>access.name||email(current?.email),can,canAction,canNav,filterUI,allowed,canAdmin:()=>!configured||role==='admin',isPending:()=>pending,reportReady:()=>!configured||!!(connected&&current&&!pending&&!deferred&&!failure&&!queueHold&&!queue?.entries.length&&navigator.onLine!==false),hasLocalBackup:()=>!!localOriginal,exportLocal:()=>{if(localOriginal)saveRecovery(localOriginal)},hasRecords:()=>remote.size>0,lastEditor:(k,id)=>remote.get(k+'_'+id)?.updatedEmail||'',currentEmail:()=>current?.email||'',get role(){return role},_test:{flatten,changes,parseRecords,stable,normalizeAccess,activeIds,untouchedTurnus,untouchedVisit,validInventoryCreate,validInventoryRequest}};
 })(typeof window==='undefined'?globalThis:window);

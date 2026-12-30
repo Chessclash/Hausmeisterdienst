@@ -186,3 +186,25 @@ test('quick completion handles all bundled services once; an open checklist open
  assert.ok(f.jobs.every(j=>j.status==='Erledigt'));assert.equal(completed.length,2);assert.equal(next.length,2);assert.equal(commits.length,1);
  f.click('legacy-quick-complete',id);assert.equal(commits.length,1);assert.equal(next.length,2);
 });
+
+test('object center and global inbox use the very same object-linked reports and stock',()=>{
+ const f=fixture(true);
+ const report=f.record({kind:'request',id:'reqA',title:'Müllbeutel fehlen',category:'Material',status:'Neu',urgent:true});
+ const reportB=f.record({kind:'request',id:'reqB',objectId:'B',title:'Lampe defekt',category:'Schaden',status:'Neu'});
+ const item=f.record({kind:'device',id:'devA',title:'Sauger',category:'Inventar',status:'Einsatzbereit',qty:'1',unit:'Stück'});
+ f.records.push(report,reportB,item);
+ assert.match(f.W.objectCenter('A','overview'),/Müllbeutel fehlen/);
+ assert.doesNotMatch(f.W.objectCenter('A','reports'),/Lampe defekt/);
+ assert.match(f.W.objectCenter('A','stock'),/Sauger/);
+ assert.match(f.W.objectInbox(),/Müllbeutel fehlen/);
+ assert.match(f.W.objectInbox(),/Lampe defekt/);
+ report.status='Erledigt';assert.doesNotMatch(f.W.objectCenter('A','overview'),/Müllbeutel fehlen/);
+ assert.match(f.W.objectCenter('A','reports'),/Müllbeutel fehlen/);
+});
+test('employee object and report list stay scoped and admin object center is denied',()=>{
+ const f=fixture();
+ f.records.push(f.record({kind:'request',id:'reqA',title:'Mein Bedarf',category:'Material',status:'Neu'}),f.record({kind:'request',id:'reqOther',assignee:'other@example.test',title:'Fremder Bedarf',category:'Material',status:'Neu'}),f.record({kind:'request',id:'reqC',objectId:'C',title:'Gesperrter Bedarf',category:'Material',status:'Neu'}));
+ f.W.renderEmployee();f.click('object','A');
+ assert.match(f.app.innerHTML,/Mein Bedarf/);assert.doesNotMatch(f.app.innerHTML,/Fremder Bedarf|Gesperrter Bedarf/);
+ assert.equal(f.W.objectCenter('A','stock'),'');assert.equal(f.W.objectInbox(),'');
+});
