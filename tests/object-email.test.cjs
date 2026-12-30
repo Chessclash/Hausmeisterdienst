@@ -8,7 +8,7 @@ function fixture({admin=true,custom='',configured=true,logo=''}={}){
  const reports=[{kind:'request',category:'Schaden',objectId:'A',id:'RA',assignee:'person@example.test',createdOn:'2026-12-29',title:'Tür beschädigt',photos:[]},{kind:'request',category:'Schaden',objectId:'A',id:'RF',assignee:'andere@example.test',createdOn:'2026-12-29',title:'Andere Meldung',photos:[]},{kind:'request',category:'Schaden',objectId:'B',id:'RB',assignee:'person@example.test',createdOn:'2026-12-29',title:'Gesperrte Meldung',photos:[]}];
  const company={logo,name:'Muster Hausservice',street:'Musterweg 1',postal:'12345',city:'Berlin',phone:'030 12345',email:'buero@example.test',website:'https://example.test',...(custom?{emailSignature:custom}:{})};
  const state={company,objects,meters,jobs,prefs:{name:'Lokaler Name'}};
- let permitted=true,mail='person@example.test',dialog,form,confirmReplace=false,clipboardError=false,clipboardWait=null;const copied=[],sent=[],downloads=[],notices=[],els={};
+ let permitted=true,mail='person@example.test',dialog,form,confirmReplace=false,clipboardError=false,clipboardWait=null;const copied=[],sent=[],downloads=[],notices=[],pdfs=[],els={};
  const Cloud={configured,canAdmin:()=>admin,allowed:id=>id==='A'&&permitted,currentEmail:()=>mail,workflowData:()=>reports};
  const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  function mf(title,body,foot){dialog={title,body,foot};const elements={type:{value:'general'},record:{value:''}};
@@ -17,10 +17,10 @@ function fixture({admin=true,custom='',configured=true,logo=''}={}){
  }
  class FakeImage{set src(v){this.naturalWidth=480;this.naturalHeight=120;this.onload();}}
  class FakeClipboardItem{constructor(data){this.data=data;}}
- const ctx=vm.createContext({window:{Cloud,location:{set href(v){sent.push(v)}}},navigator:{clipboard:{write:async items=>{const blob=await items[0].data['image/png'];if(clipboardWait)await clipboardWait;if(clipboardError)throw Error('denied');copied.push(blob);}}},ClipboardItem:FakeClipboardItem,Image:FakeImage,document:{createElement:()=>({getContext:()=>({drawImage(){}}),toBlob(cb){cb(new Blob(['PNG'],{type:'image/png'}));}})},Cloud,state,TextEncoder,btoa,Blob,uid:()=> 'test-draft',download:(...args)=>downloads.push(args),e,L:s=>s,navIcon:()=>'',btn:(label,action,cl,attrs)=>'<button data-action="'+action+'" '+attrs+'>'+label+'</button>',getObj:id=>objects.find(o=>o.id===id),getJob:id=>jobs.find(j=>j.id===id),jobCats:j=>j.categories||[],dateSort:(a,b)=>a.date.localeCompare(b.date),short:d=>d,meterPeriod:m=>m.date.slice(0,7),meterMonthLabel:p=>p,mf,$:id=>els[id]??(els[id]={}),inp:(label,name,value)=>'<input name="'+name+'" value="'+e(value)+'">',ta:(label,name,value)=>'<textarea name="'+name+'">'+e(value)+'</textarea>',notify:m=>notices.push(m),confirm:()=>confirmReplace,console});
+ const ctx=vm.createContext({window:{Cloud,location:{set href(v){sent.push(v)}}},navigator:{clipboard:{write:async items=>{const blob=await items[0].data['image/png'];if(clipboardWait)await clipboardWait;if(clipboardError)throw Error('denied');copied.push(blob);}}},ClipboardItem:FakeClipboardItem,Image:FakeImage,document:{createElement:()=>({getContext:()=>({drawImage(){}}),toBlob(cb){cb(new Blob(['PNG'],{type:'image/png'}));}})},Cloud,state,TextEncoder,btoa,Blob,uid:()=> 'test-draft',download:(...args)=>downloads.push(args),e,L:s=>s,navIcon:()=>'',btn:(label,action,cl,attrs)=>'<button data-action="'+action+'" '+attrs+'>'+label+'</button>',today:()=> '2026-12-30',meterObjectFilter:'all',meterMonth:'2026-12',meterExportDialog:(...args)=>pdfs.push(args),getObj:id=>objects.find(o=>o.id===id),getJob:id=>jobs.find(j=>j.id===id),jobCats:j=>j.categories||[],dateSort:(a,b)=>a.date.localeCompare(b.date),short:d=>d,meterPeriod:m=>m.date.slice(0,7),meterMonthLabel:p=>p,mf,$:id=>els[id]??(els[id]={}),inp:(label,name,value)=>'<input name="'+name+'" value="'+e(value)+'">',ta:(label,name,value)=>'<textarea name="'+name+'">'+e(value)+'</textarea>',notify:m=>notices.push(m),confirm:()=>confirmReplace,console});
  vm.runInContext(slice,ctx);
 
- return {ctx,state,form:()=>form,dialog:()=>dialog,els,notices,copied,sent,downloads,allow:v=>{permitted=v},account:v=>{mail=v},confirm:v=>{confirmReplace=v},denyClipboard:v=>{clipboardError=v},holdClipboard:p=>{clipboardWait=p}};
+ return {ctx,state,form:()=>form,dialog:()=>dialog,els,notices,copied,sent,downloads,pdfs,allow:v=>{permitted=v},account:v=>{mail=v},confirm:v=>{confirmReplace=v},denyClipboard:v=>{clipboardError=v},holdClipboard:p=>{clipboardWait=p}};
 }
 test('automatic shared signature is assembled solely from existing business contact data',()=>{
  const {ctx}=fixture();
@@ -31,11 +31,10 @@ test('automatic shared signature is assembled solely from existing business cont
 });
 test('custom company signature overrides default once in all template types including current damage reports',()=>{
  const {ctx}=fixture({custom:'Viele Grüße\nMuster-Team'});
- for(const [type,recordId] of [['general',''],['meter','MA'],['damage','JA'],['damage','wf:RA']]){
+ for(const [type,recordId] of [['general',''],['damage','JA'],['damage','wf:RA']]){
   const d={type,recordId,objectId:'A'};ctx.prepareEmail(d);
   assert.equal(d.recipient,'kontakt@example.test');assert.match(d.body,/Guten Tag Frau Test,/);assert.match(d.body,/Viele Grüße\nMuster-Team$/);
   assert.equal(d.body.split('Muster-Team').length,2);
-  if(type==='meter')assert.match(d.body,/Zählernummer: SER-A/);
   if(recordId==='wf:RA')assert.match(d.body,/Tür beschädigt/);
  }
  assert.match(src,/anbei das Zählerprotokoll[^\n]*companyEmailSignature\(\)/);
@@ -44,7 +43,7 @@ test('custom company signature overrides default once in all template types incl
 });
 test('object template choices and direct shortcut respect assignments, ownership and reading-only meters',()=>{
  const f=fixture({admin:false});const {ctx}=f;
- assert.deepEqual(Array.from(ctx.emailRecordChoices({type:'meter',objectId:'A'}),r=>r.id),['MA']);
+ assert.equal(ctx.emailRecordChoices({type:'meter',objectId:'A'}).length,0);
  assert.deepEqual(Array.from(ctx.emailRecordChoices({type:'damage',objectId:'A'}),r=>r.id),['JA','wf:RA']);
  assert.equal(ctx.emailRecordChoices({type:'damage',objectId:'B'}).length,0);
  assert.equal(ctx.objectMailAction(f.state.objects[1]),'');
@@ -56,8 +55,8 @@ test('same compose dialog prefills, preserves edited message until template repl
  const f=fixture({admin:false,logo:'data:image/jpeg;base64,/9j/2Q=='}),{ctx}=f;ctx.composeEmail('A');
  const form=f.form(),el=form.elements;
  assert.match(f.dialog().body,/Vorlage \(Deutsch\)/);assert.equal(el.recipient.value,'kontakt@example.test');
- el.type.value='meter';el.type.onchange();assert.equal(el.record.value,'MA');assert.match(el.body.value,/SER-A/);assert.doesNotMatch(el.record.innerHTML,/MB/);
- el.body.value='Eigener Entwurf';el.type.value='damage';el.type.onchange();assert.equal(el.type.value,'meter');assert.equal(el.body.value,'Eigener Entwurf');
+ el.type.value='meter';el.type.onchange();assert.equal(f.pdfs.length,1);assert.equal(f.pdfs[0][0],'A');assert.equal(f.pdfs[0][1],'2026-12');assert.equal(f.pdfs[0][2].locked,true);assert.equal(f.pdfs[0][2].preferredScope,'year');assert.equal(el.type.value,'general');
+ el.body.value='Eigener Entwurf';el.type.value='damage';el.type.onchange();assert.equal(el.type.value,'general');assert.equal(el.body.value,'Eigener Entwurf');
  f.confirm(true);el.type.value='damage';el.type.onchange();el.record.value='wf:RA';el.record.onchange();assert.match(el.body.value,/Tür beschädigt/);
  await form.onsubmit({preventDefault(){}});assert.equal(f.sent.length,1);assert.equal(f.copied.length,1);
  f.allow(false);await form.onsubmit({preventDefault(){}});assert.equal(f.sent.length,1);assert.equal(f.downloads.length,0);
@@ -99,7 +98,7 @@ test('PDF is downloaded only after clipboard success, mail is opened with text, 
  const f=fixture({logo:'data:image/jpeg;base64,/9j/2Q=='}),{ctx}=f;
  assert.equal(await ctx.openLogoMail('kontakt@example.test','Zählerprotokoll','Mit freundlichen Grüßen',{beforeOpen:()=>{assert.equal(f.copied.length,1);assert.equal(f.sent.length,0);f.downloads.push('PDF')}}),true);
  assert.equal(f.downloads.length,1);assert.equal(f.sent.length,1);
- assert.match(src,/beforeOpen:\(\)=>download\(filename,blob,'application\/pdf'\)/);
+ assert.match(src,/function shareMeterReport\(/);
 });
 test('all custom business email paths use clipboard logo and mailto, EML is removed, Firebase account emails remain separate',()=>{
  const cloud=read('cloud.js');
