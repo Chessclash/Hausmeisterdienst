@@ -422,8 +422,9 @@ function memberForm(prefill='',existing=null){
  const button=by('modal').querySelector('[form="cloud-invite-form"]');button.disabled=true;
  try{const ref=F.doc(db,'members',v),doc=await F.getDocFromServer(ref);if(doc.exists()&&(!existing||doc.data().role==='admin'))throw Error('Diese Adresse besitzt bereits einen Zugang. Bitte über die Mitgliederliste bearbeiten.');
  await F.setDoc(ref,config);syncDirectory().catch(()=>{});if(existing){team();return}
- const url=location.origin+location.pathname,subject='Einladung zu Auftrag / Objekt',body='Hallo,\n\ndu wurdest für unsere Unternehmens-App freigeschaltet. Öffne '+url+' und erstelle ein Konto mit '+v+'. Bestätige danach deine E-Mail-Adresse und melde dich an.\n\nViele Grüße';
- adapter.modal('Zugang freigegeben','<p>'+esc(v)+' · '+esc(roleLabel(config.role))+' · '+(permanent.length+Object.keys(temporary).length)+' Objekte.</p><p>Versende bei Bedarf die vorbereitete Einladung.</p><a class="btn primary" href="mailto:'+encodeURIComponent(v)+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body)+'">Einladung per E-Mail öffnen</a>','<button class="btn" id="cloud-back-team">Zum Cloud-Team</button>');by('cloud-back-team').onclick=team;
+ const url=location.origin+location.pathname,subject='Einladung zu Auftrag / Objekt',body='Hallo,\n\ndu wurdest für unsere Unternehmens-App freigeschaltet. Öffne '+url+' und erstelle ein Konto mit '+v+'. Bestätige danach deine E-Mail-Adresse und melde dich an.';
+ const inviter=current?.email||'';
+ adapter.modal('Zugang freigegeben','<p>'+esc(v)+' · '+esc(roleLabel(config.role))+' · '+(permanent.length+Object.keys(temporary).length)+' Objekte.</p><p>Versende bei Bedarf die vorbereitete Einladung mit Firmenlogo.</p>'+(adapter.emailLogoReady?.()?'':'<p class="notice">Firmenlogo fehlt. Bitte in den Unternehmensdaten hinterlegen.</p>')+'<button class="btn primary" id="cloud-invite-mail" '+(adapter.emailLogoReady?.()?'':'disabled')+'>Einladung mit Logo (.eml)</button>','<button class="btn" id="cloud-back-team">Zum Cloud-Team</button>');by('cloud-back-team').onclick=team;by('cloud-invite-mail').onclick=()=>{if(role==='admin'&&current?.email===inviter)adapter.emailInvitation?.(v,subject,body);};
  }catch(err){msg.textContent=errorText(err);button.disabled=false}
  }catch(err){msg.textContent=errorText(err)}
  };

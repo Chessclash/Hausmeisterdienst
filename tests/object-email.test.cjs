@@ -50,15 +50,15 @@ test('object template choices and direct shortcut respect assignments, ownership
  ctx.composeEmail('B');assert.equal(f.dialog(),undefined);
  const d={type:'meter',recordId:'MB',objectId:'A'};ctx.prepareEmail(d);assert.doesNotMatch(d.body,/99|Fremder Zähler/);
 });
-test('same compose dialog prefills, preserves edited message until template replacement approved, and rejects revoked access before copy or mail',()=>{
- const f=fixture({admin:false}),{ctx}=f;ctx.composeEmail('A');
+test('same compose dialog prefills, preserves edited message until template replacement approved, and rejects revoked access before branded export',()=>{
+ const f=fixture({admin:false,logo:'data:image/jpeg;base64,/9j/2Q=='}),{ctx}=f;ctx.composeEmail('A');
  const form=f.form(),el=form.elements;
  assert.match(f.dialog().body,/Vorlage \(Deutsch\)/);assert.equal(el.recipient.value,'kontakt@example.test');
  el.type.value='meter';el.type.onchange();assert.equal(el.record.value,'MA');assert.match(el.body.value,/SER-A/);assert.doesNotMatch(el.record.innerHTML,/MB/);
  el.body.value='Eigener Entwurf';el.type.value='damage';el.type.onchange();assert.equal(el.type.value,'meter');assert.equal(el.body.value,'Eigener Entwurf');
  f.confirm(true);el.type.value='damage';el.type.onchange();el.record.value='wf:RA';el.record.onchange();assert.match(el.body.value,/Tür beschädigt/);
- f.els['#emailcopy'].onclick();assert.equal(f.copied.length,1);
- f.allow(false);form.onsubmit({preventDefault(){}});f.els['#emailcopy'].onclick();assert.equal(f.copied.length,1);assert.equal(f.sent.length,0);
+ form.onsubmit({preventDefault(){}});assert.equal(f.downloads.length,1);
+ f.allow(false);form.onsubmit({preventDefault(){}});assert.equal(f.downloads.length,1);assert.equal(f.sent.length,0);
 });
 test('new contact shortcut is in admin header and employee object detail, and company editor is admin-only',()=>{
  assert.match(src,/center-header[^\n]*objectMailAction\(o\)[^\n]*centerNav\(o\)/);
@@ -66,17 +66,15 @@ test('new contact shortcut is in admin header and employee object detail, and co
  assert.match(src,/E-Mail-Standard-Signatur/);
  assert.match(src,/if\(window\.Cloud\?\.configured&&!Cloud\.canAdmin\(\)\)return;d\.emailSignature/);
 });
-test('branded email draft uses a real inline MIME attachment, UTF-8, and a plain text fallback',()=>{
+test('branded email draft uses a real inline MIME attachment, UTF-8, and no plain text fallback',()=>{
  const logo='data:image/jpeg;base64,/9j/2Q==',f=fixture({logo}),{ctx}=f;
  const subject='Zählerstand – Prüfung 🇩🇪',body='Grüße\n<script>alert(1)</script>\nMuster-Team';
  const mime=ctx.brandedEmailMime('kontakt@example.test',subject,body,logo,'testing');
  const parts=mime.split('\r\n'),hdr=parts.find(l=>l.startsWith('Subject: '));
  assert.equal(Buffer.from(hdr.match(/\?B\?([^?]+)\?=/)[1],'base64').toString('utf8'),subject);
- assert.match(mime,/X-Unsent: 1/);assert.match(mime,/multipart\/alternative/);assert.match(mime,/multipart\/related/);assert.match(mime,/Content-ID: <logo-testing@auftrag-objekt.local>/);
+ assert.match(mime,/X-Unsent: 1/);assert.doesNotMatch(mime,/multipart\/alternative|text\/plain/);assert.match(mime,/multipart\/related/);assert.match(mime,/Content-ID: <logo-testing@auftrag-objekt.local>/);
  assert.match(mime,/Content-Disposition: inline; filename="Firmenlogo.jpg"\r\n\r\n\/9j\/2Q==/);
- const plain=parts[parts.indexOf('Content-Type: text/plain; charset=UTF-8')+3];
  const html=parts.slice(parts.indexOf('Content-Type: text/html; charset=UTF-8')+3,parts.indexOf('--ao-related-testing',parts.indexOf('Content-Type: text/html; charset=UTF-8'))).join('');
- assert.equal(Buffer.from(plain,'base64').toString('utf8'),body);
  const decoded=Buffer.from(html,'base64').toString('utf8');
  assert.match(decoded,/cid:logo-testing@auftrag-objekt.local/);assert.match(decoded,/&lt;script&gt;/);assert.doesNotMatch(decoded,/<script>/);
  assert.throws(()=>ctx.brandedEmailMime('a@example.test\r\nBcc: other@example.test',subject,body));
@@ -87,14 +85,38 @@ test('logo defaults to the existing company profile, and export honors revocatio
  const f=fixture({admin:false,logo:'data:image/jpeg;base64,/9j/2Q=='}),{ctx}=f;
  ctx.composeEmail('A');assert.match(f.dialog().body,/email-logo-preview/);
  assert.match(f.dialog().foot,/btn primary[^>]*value="logo"/);
- assert.match(f.dialog().foot,/Nur Text öffnen/);
+ assert.doesNotMatch(f.dialog().foot,/Nur Text öffnen|kopieren|value="text"/);
  f.form().onsubmit({preventDefault(){},submitter:{value:'logo'}});
  assert.equal(f.downloads.length,1);assert.equal(f.downloads[0][0],'E-Mail-Entwurf.eml');assert.equal(f.downloads[0][2],'message/rfc822');
  f.account('other@example.test');f.form().onsubmit({preventDefault(){},submitter:{value:'logo'}});assert.equal(f.downloads.length,1);
  f.account('person@example.test');f.allow(false);f.form().onsubmit({preventDefault(){},submitter:{value:'logo'}});assert.equal(f.downloads.length,1);
  assert.equal(f.sent.length,0);
 });
-test('no logo means standard native text path, no misleading export or preview',()=>{
+test('no logo disables email action and runtime rejects submission (including Enter)',()=>{
  const f=fixture();f.ctx.composeEmail('A');
- assert.doesNotMatch(f.dialog().body,/email-logo-preview/);assert.doesNotMatch(f.dialog().foot,/value="logo"/);assert.match(f.dialog().foot,/E-Mail öffnen/);
+ assert.doesNotMatch(f.dialog().body,/email-logo-preview/);
+ assert.match(f.dialog().body,/Firmenlogo fehlt/);
+ assert.match(f.dialog().foot,/value="logo" disabled/);
+ f.form().onsubmit({preventDefault(){}});
+ assert.equal(f.downloads.length,0);
+ assert.match(f.notices.at(-1),/Firmenlogo fehlt/);
+ assert.equal(f.ctx.downloadBrandedEmail('x@example.test','Test','Nachricht'),false);
+});
+test('meter report draft includes the PDF attachment and the inline logo, with no text-only version',()=>{
+ const logo='data:image/jpeg;base64,/9j/2Q==',f=fixture({logo}),{ctx}=f;
+ const data=Buffer.from('%PDF-1.4 fixture').toString('base64');
+ const mime=ctx.brandedEmailMime('kontakt@example.test','Zählerprotokoll','Mit freundlichen Grüßen',logo,'pdf-test',{name:'Zaehlerprotokoll-2026-12.pdf',data});
+ assert.match(mime,/multipart\/mixed/);assert.match(mime,/multipart\/related/);
+ assert.match(mime,/Content-ID: <logo-pdf-test@auftrag-objekt.local>/);
+ assert.match(mime,/Content-Disposition: attachment; filename="Zaehlerprotokoll-2026-12.pdf"/);
+ assert.ok(mime.includes(data));assert.doesNotMatch(mime,/text\/plain|multipart\/alternative/);
+ assert.throws(()=>ctx.brandedEmailMime('kontakt@example.test','Test','Hallo',logo,'pdf-test',{name:'bad\r\n.pdf',data}));
+});
+test('all custom business email paths use the logo-only draft, separate from Firebase account emails',()=>{
+ const cloud=read('cloud.js');
+ assert.doesNotMatch(src+cloud,/mailto:|copyDraft\(|sendDraft\(|navigator\.share\(/);
+ assert.match(src,/downloadBrandedEmail\(d.recipient,subject,body,\{name:'Zaehlerprotokoll-/);
+ assert.match(src,/emailInvitation:\(recipient,subject,body\)=>downloadBrandedEmail/);
+ assert.match(cloud,/adapter\.emailInvitation\?\.\(v,subject,body\)/);
+ assert.match(cloud,/sendEmailVerification/);
 });

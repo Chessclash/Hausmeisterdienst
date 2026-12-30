@@ -807,7 +807,7 @@ function meterExportDialog(selected=meterObjectFilter,period=meterMonth){
  if(typeof window.createMeterOverviewPdf!=='function'){notify(L('PDF konnte nicht erstellt werden.'));return;}
  const worker=!!(window.Cloud?.configured&&!Cloud.canAdmin()),account=window.Cloud?.currentEmail?.()||'';
  const scope='<label for="export-scope">'+e(L('Tabellenumfang'))+'</label><select class="field" id="export-scope" name="scope"><option value="year">'+e(L('Jahresübersicht'))+'</option><option value="month" '+(worker?'selected':'')+'>'+e(L('Monat mit Vormonat'))+'</option></select>';
- mf(L('Zählerprotokoll erstellen'),'<form id="meterexportform">'+(worker?'<p><strong>'+e(getObj(selected)?.name||'')+'</strong></p><input type="hidden" name="object" value="'+e(selected)+'">':'<label for="export-object">'+e(L('Objekt auswählen'))+'</label><select class="field" id="export-object" name="object">'+meterObjectOptions(selected)+'</select>')+inp(L('Berichtsmonat'),'period',validMeterMonth(period)?period:meterMonth,'month','required')+scope+inp(L('E-Mail-Empfänger (optional)'),'recipient',getObj(selected)?.email||'','email')+'<p class="sub">'+e(L('PDF mit Tabelle und Fotos. Über „PDF teilen“ kann die Datei direkt an eine Mail-App übergeben werden. Bei „PDF + E-Mail“ bitte die heruntergeladene PDF selbst anhängen.'))+'</p></form>',(worker?btn(L('Zurück'),'worker-meter-back','','data-object="'+e(selected)+'"'):btn('Abbrechen','close-modal'))+'<button type="submit" value="share" form="meterexportform" class="btn">'+e(L('PDF teilen'))+'</button><button type="submit" value="mail" form="meterexportform" class="btn">'+e(L('PDF + E-Mail'))+'</button><button type="submit" value="download" form="meterexportform" class="btn primary">'+e(L('PDF herunterladen'))+'</button>');
+ mf(L('Zählerprotokoll erstellen'),'<form id="meterexportform">'+(worker?'<p><strong>'+e(getObj(selected)?.name||'')+'</strong></p><input type="hidden" name="object" value="'+e(selected)+'">':'<label for="export-object">'+e(L('Objekt auswählen'))+'</label><select class="field" id="export-object" name="object">'+meterObjectOptions(selected)+'</select>')+inp(L('Berichtsmonat'),'period',validMeterMonth(period)?period:meterMonth,'month','required')+scope+inp(L('E-Mail-Empfänger (optional)'),'recipient',getObj(selected)?.email||'','email')+'<p class="sub">'+e(L('PDF mit Tabelle und Fotos. Der E-Mail-Entwurf enthält das Firmenlogo und die PDF als Anhang.'))+'</p>'+emailLogoPreview()+emailLogoHelp()+'</form>',(worker?btn(L('Zurück'),'worker-meter-back','','data-object="'+e(selected)+'"'):btn('Abbrechen','close-modal'))+'<button type="submit" value="mail" form="meterexportform" class="btn primary" '+(emailLogo()?'':'disabled')+'>'+e(L('PDF + E-Mail mit Logo'))+'</button><button type="submit" value="download" form="meterexportform" class="btn">'+e(L('PDF herunterladen'))+'</button>');
  const form=$('#meterexportform');if(!worker)form.elements.object.onchange=()=>{form.elements.recipient.value=getObj(form.elements.object.value)?.email||'';};
  form.onsubmit=ev=>{
   ev.preventDefault();const d=Object.fromEntries(new FormData(ev.target));
@@ -822,15 +822,17 @@ function meterExportDialog(selected=meterObjectFilter,period=meterMonth){
    const blob=window.createMeterOverviewPdf({company:state.company,groups:[...groups.values()],months:periods.map(p=>fmt(p+'-01',{month:'short',year:'2-digit'})),period:meterMonthLabel(d.period),created:short(today())});
    const name=d.object==='all'?'Alle-Objekte':(getObj(d.object)?.name||'Ohne-Objekt').replace(/[^\p{L}\p{N}-]+/gu,'-').slice(0,80),filename='Zaehlerprotokoll-'+name+'-'+d.period+'.pdf',subject='Zählerprotokoll – '+(getObj(d.object)?.name||'Objekte')+' – '+meterMonthLabel(d.period),body='Guten Tag'+(getObj(d.object)?.contact?' '+getObj(d.object).contact:'')+',\n\nanbei das Zählerprotokoll für '+meterMonthLabel(d.period)+'.\n\n'+companyEmailSignature();
    const back=()=>{if(worker)openWorkerMeters(selected);else modal.close();};
-   if(ev.submitter?.value==='share'){
-    const file=new File([blob],filename,{type:'application/pdf'});
-    if(navigator.canShare?.({files:[file]})&&navigator.share){
-     navigator.share({files:[file],title:subject,text:body}).then(back).catch(err=>{if(err.name!=='AbortError')notify(L('Teilen nicht möglich. Bitte PDF herunterladen.'));});return;
-    }
-    download(filename,blob,'application/pdf');notify(L('Teilen nicht möglich. PDF heruntergeladen.'));back();return;
+   if(ev.submitter?.value==='mail'){
+    if(!emailLogo()){notify(L('Firmenlogo fehlt. Bitte in den Unternehmensdaten hinterlegen.'));return;}
+    const valid=()=> $('#meterexportform')===form&&(window.Cloud?.currentEmail?.()||'')===account&&meterExportAllowed(d.object)&&(!worker||d.object===selected)&&(!window.Cloud?.configured||(Cloud.reportReady?.()!==false&&!Cloud.isPending?.()&&!Cloud.queueState?.().count&&navigator.onLine!==false));
+    const button=ev.submitter;if(button)button.disabled=true;
+    blob.arrayBuffer().then(buffer=>{
+     if(!valid()){notify(L('Keine Bearbeitungsfreigabe.'));return;}
+     if(downloadBrandedEmail(d.recipient,subject,body,{name:'Zaehlerprotokoll-'+d.period+'.pdf',data:mimeBytesBase64(new Uint8Array(buffer))}))back();
+    }).catch(()=>notify(L('PDF konnte nicht erstellt werden.'))).finally(()=>{if(button)button.disabled=!emailLogo();});
+    return;
    }
    download(filename,blob,'application/pdf');back();notify(L('PDF erstellt.'));
-   if(ev.submitter?.value==='mail'){notify(L('Bitte die PDF in der E-Mail anhängen.'));location.href='mailto:'+encodeURIComponent(d.recipient.trim())+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);}
   }catch(err){console.error(err);notify(L('PDF konnte nicht erstellt werden.'));}
  };
 }
@@ -868,8 +870,8 @@ function inviteLink(){
 function inviteEmployee(id){if(window.Cloud?.configured){const emp=state.employees.find(x=>x.id===id);Cloud.memberForm(emp?.email||'');return;}
  const x=state.employees.find(t=>t.id===id);if(!x)return;
  const company=state.company.name||state.prefs.name||'Auftrag / Objekt',link=inviteLink(),subject='Einladung zur App – '+company,body='Hallo '+x.name+',\n\nich lade dich ein, die App Auftrag / Objekt für '+company+' zu nutzen.\n\nÖffne diesen Link: '+link+'\n\nHinweis: Die App speichert Daten derzeit lokal auf deinem Gerät. Es gibt noch keinen gemeinsam synchronisierten Arbeitsbereich.\n\n'+companyEmailSignature();
- mf('Einladung vorbereiten','<form id="inviteform">'+inp('Empfänger','recipient',x.email,'email','required')+inp('Betreff','subject',subject,'text','required')+ta('Nachricht','body',body,'rows="9" required')+'<label>Einladungslink</label><input class="field" readonly value="'+e(link)+'"><p class="sub">Der Link enthält nur den Firmennamen. Keine Kunden- oder Auftragsdaten werden übertragen.</p></form>',btn('Abbrechen','close-modal')+btn('Link kopieren','copy-invite-link')+'<button type="submit" form="inviteform" class="btn primary">E-Mail öffnen</button>');
- $('#inviteform').onsubmit=ev=>{ev.preventDefault();const f=ev.target.elements;x.invitedAt=today();persist();sendDraft(f.recipient.value,f.subject.value,f.body.value);modal.close();render();notify('Einladungsentwurf vorbereitet. Bitte im E-Mail-Programm versenden.');};
+ mf('Einladung vorbereiten','<form id="inviteform">'+inp('Empfänger','recipient',x.email,'email','required')+inp('Betreff','subject',subject,'text','required')+ta('Nachricht','body',body,'rows="9" required')+'<label>Einladungslink</label><input class="field" readonly value="'+e(link)+'"><p class="sub">Der Link enthält nur den Firmennamen. Keine Kunden- oder Auftragsdaten werden übertragen.</p>'+emailLogoPreview()+emailLogoHelp()+'</form>',btn('Abbrechen','close-modal')+btn('Link kopieren','copy-invite-link')+emailSendButtons('inviteform'));
+ $('#inviteform').onsubmit=ev=>{ev.preventDefault();const f=ev.target.elements;if(!downloadBrandedEmail(f.recipient.value,f.subject.value,f.body.value))return;x.invitedAt=today();persist();modal.close();render();notify('Einladungsentwurf mit Logo vorbereitet. Bitte im E-Mail-Programm versenden.');};
 }
 function acceptCompanyInvite(){
  if(!location.hash.startsWith('#beitreten='))return;
@@ -972,44 +974,47 @@ function emailLogo(logo=state.company.logo){
 function emailLogoPreview(){
  const logo=emailLogo();return logo?'<div class="email-logo-preview"><img src="'+e(logo.src)+'" alt="'+e(L('Firmenlogo'))+'"><small>'+e(L('Logo in der E-Mail-Signatur'))+'</small></div>':'';
 }
-function mimeBase64(value){
- const bytes=new TextEncoder().encode(String(value)),chunks=[];
+function mimeBytesBase64(bytes){
+ const chunks=[];
  for(let i=0;i<bytes.length;i+=8192)chunks.push(String.fromCharCode(...bytes.subarray(i,i+8192)));
  return btoa(chunks.join(''));
 }
+function mimeBase64(value){return mimeBytesBase64(new TextEncoder().encode(String(value)));}
 function mimeWrap(s){return s.match(/.{1,76}/g)?.join('\r\n')||'';}
 function emailHtmlBody(body,src){
  return '<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.55;color:#202b36">'+e(body).replace(/\r\n|\r|\n/g,'<br>')+(src?'<br><br><img src="'+e(src)+'" alt="Firmenlogo" width="100" style="display:block;width:100px;height:auto;max-width:100%;">':'')+'</div>';
 }
-function brandedEmailMime(recipient,subject,body,logo=state.company.logo,token){
+function brandedEmailMime(recipient,subject,body,logo=state.company.logo,token,attachment=null){
  const image=emailLogo(logo);
  // Only a conventional single mailbox; prevent header or MIME injection.
  const to=String(recipient||'').trim(),title=String(subject||'').trim();
  if(!image||!(/^[A-Za-z0-9.!#$%&'*/+=?^_`{|}~-]+@[A-Za-z0-9.-]+$/.test(to))||to.length>254||!/^[^\r\n]+$/.test(title)||title.length>998||!String(body||'').trim())throw Error('invalid draft');
  const unique=token||uid();if(!/^[A-Za-z0-9_-]+$/.test(unique))throw Error('invalid boundary');
- const outer='ao-alt-'+unique,related='ao-related-'+unique,cid='logo-'+unique+'@auftrag-objekt.local';
+ const outer='ao-mixed-'+unique,related='ao-related-'+unique,cid='logo-'+unique+'@auftrag-objekt.local';
+ if(attachment&&(!/^[A-Za-z0-9_-]+\.pdf$/.test(attachment.name)||!attachment.data||attachment.data.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(attachment.data)))throw Error('invalid PDF attachment');
  // Fold each encoded subject word to comply with RFC 2047, including Unicode.
  const words=[];let chunk='';
  for(const c of title){if(new TextEncoder().encode(chunk+c).length>42){words.push(chunk);chunk='';}chunk+=c;}if(chunk)words.push(chunk);
  const header=words.map(w=>'=?UTF-8?B?'+mimeBase64(w)+'?=').join('\r\n ');
- return [
-  'To: '+to,'Subject: '+header,'MIME-Version: 1.0','X-Unsent: 1','Content-Type: multipart/alternative; boundary="'+outer+'"','',
-  '--'+outer,'Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',mimeWrap(mimeBase64(body)),
-  '--'+outer,'Content-Type: multipart/related; type="text/html"; boundary="'+related+'"','',
+ const relatedType='Content-Type: multipart/related; type="text/html"; boundary="'+related+'"';
+ const parts=[
+  'To: '+to,'Subject: '+header,'MIME-Version: 1.0','X-Unsent: 1',
+  ...(attachment?['Content-Type: multipart/mixed; boundary="'+outer+'"','','--'+outer,relatedType,'']:[relatedType,'']),
   '--'+related,'Content-Type: text/html; charset=UTF-8','Content-Transfer-Encoding: base64','',mimeWrap(mimeBase64('<!doctype html><html><body>'+emailHtmlBody(body,'cid:'+cid)+'</body></html>')),
-  '--'+related,'Content-Type: image/jpeg; name="Firmenlogo.jpg"','Content-Transfer-Encoding: base64','Content-ID: <'+cid+'>','Content-Disposition: inline; filename="Firmenlogo.jpg"','',mimeWrap(image.data),'--'+related+'--','--'+outer+'--',''
- ].join('\r\n');
+  '--'+related,'Content-Type: image/jpeg; name="Firmenlogo.jpg"','Content-Transfer-Encoding: base64','Content-ID: <'+cid+'>','Content-Disposition: inline; filename="Firmenlogo.jpg"','',mimeWrap(image.data),'--'+related+'--',
+  ...(attachment?['--'+outer,'Content-Type: application/pdf; name="'+attachment.name+'"','Content-Transfer-Encoding: base64','Content-Disposition: attachment; filename="'+attachment.name+'"','',mimeWrap(attachment.data),'--'+outer+'--']:[]),''
+ ];
+ return parts.join('\r\n');
 }
-function downloadBrandedEmail(recipient,subject,body){
- try{const mime=brandedEmailMime(recipient,subject,body);download('E-Mail-Entwurf.eml',mime,'message/rfc822');notify(L('E-Mail-Entwurf mit Logo erstellt.'));}catch{notify(L('Bitte Empfänger, Betreff, Nachricht und Firmenlogo prüfen.'));}
+function downloadBrandedEmail(recipient,subject,body,attachment=null){
+ if(!emailLogo()){notify(L('Firmenlogo fehlt. Bitte in den Unternehmensdaten hinterlegen.'));return false;}
+ try{const mime=brandedEmailMime(recipient,subject,body,state.company.logo,undefined,attachment);download('E-Mail-Entwurf.eml',mime,'message/rfc822');notify(L('E-Mail-Entwurf mit Logo erstellt.'));return true;}catch{notify(L('Bitte Empfänger, Betreff, Nachricht und Firmenlogo prüfen.'));return false;}
 }
 function emailLogoHelp(){
- return emailLogo()?'<p class="sub email-logo-help">'+e(L('Mit Logo: E-Mail-Datei öffnen oder formatiert kopieren. Der Textversand öffnet dein E-Mail-Programm ohne Bild.'))+'</p>':'';
+ return '<p class="sub email-logo-help">'+e(L(emailLogo()?'Öffne den E-Mail-Entwurf im E-Mail-Programm und versende ihn dort. Das Logo ist fest eingebettet.':'Firmenlogo fehlt. Bitte in den Unternehmensdaten hinterlegen.'))+'</p>';
 }
-function emailSendButtons(formId,copyId=''){
- const logo=!!emailLogo(),copyLabel=logo?'Mit Logo kopieren':'Text kopieren';
- const copy=copyId?'<button class="btn" type="button" id="'+copyId+'">'+e(L(copyLabel))+'</button>':btn(e(L(copyLabel)),'mailcenter-copy');
- return copy+'<button type="submit" class="btn '+(logo?'':'primary')+'" form="'+formId+'" value="text">'+e(L(logo?'Nur Text öffnen':'E-Mail öffnen'))+'</button>'+(logo?'<button type="submit" class="btn primary" form="'+formId+'" value="logo">'+e(L('E-Mail mit Logo (.eml)'))+'</button>':'');
+function emailSendButtons(formId){
+ return '<button type="submit" class="btn primary" form="'+formId+'" value="logo" '+(emailLogo()?'':'disabled')+'>'+e(L('E-Mail mit Logo (.eml)'))+'</button>';
 }
 function emailObjectAllowed(id){return !!getObj(id)&&(!window.Cloud?.configured||Cloud.canAdmin()||Cloud.allowed(id));}
 function objectMailAction(o){
@@ -1042,20 +1047,12 @@ function prepareEmail(d){
 }
 function emailPage(){
  const d=emailDraft,choices=emailRecordChoices(d),r=d.type==='damage'?mailDamageRecord(d.recordId):null;
- return heading('E-Mail','Nachrichten, Zählerstände und Schadensmeldungen an deine Ansprechpartner.')+'<div class="grid columns"><div class="card"><h2>Neue E-Mail</h2><form id="mailcenter" style="margin-top:14px"><label for="mailtype">Vorlage</label><select class="field" id="mailtype"><option value="general" '+(d.type==='general'?'selected':'')+'>Allgemeine Nachricht</option><option value="meter" '+(d.type==='meter'?'selected':'')+'>Zählerstand übermitteln</option><option value="damage" '+(d.type==='damage'?'selected':'')+'>Schadensmeldung</option></select><label for="mailobject">Objekt</label><select class="field" id="mailobject"><option value="">Objekt auswählen</option>'+state.objects.filter(o=>emailObjectAllowed(o.id)).map(o=>'<option value="'+e(o.id)+'" '+(o.id===d.objectId?'selected':'')+'>'+e(o.name)+'</option>').join('')+'</select>'+(d.type!=='general'?'<label for="mailrecord">'+(d.type==='meter'?'Zählerstand':'Schaden')+'</label><select class="field" id="mailrecord"><option value="">Eintrag auswählen</option>'+choices.map(c=>'<option value="'+e(c.id)+'" '+(c.id===d.recordId?'selected':'')+'>'+e(c.label)+'</option>').join('')+'</select>'+(!choices.length?'<p class="sub" style="margin:-6px 0 15px">Noch kein passender Eintrag vorhanden.</p>':''):'')+inp('Empfänger','recipient',d.recipient,'email','required placeholder="name@beispiel.de"')+inp('Betreff','subject',d.subject,'text','required maxlength="200"')+ta('Nachricht','body',d.body,'rows="8" required')+emailLogoPreview()+emailLogoHelp()+'<div class="inline email-send-actions">'+emailSendButtons('mailcenter')+'</div></form></div><div class="stack"><div class="card"><h2>Versand</h2><p class="muted" style="margin-top:8px">Die App erstellt einen Entwurf. Die E-Mail-Datei enthält das Firmenlogo, falls hinterlegt. In unterstützten Mailprogrammen kannst du sie öffnen und selbst versenden; alternativ Text öffnen oder kopieren.</p></div>'+(r?.photos.length?'<div class="card"><h2>Schadensfotos</h2><p class="sub">Lade die Fotos herunter und hänge sie in deiner E-Mail an.</p><div class="photo-grid">'+r.photos.map((p,i)=>'<div class="photo-tile"><img src="'+p+'" alt="Schadensfoto '+(i+1)+'">'+btn('Foto '+(i+1),'mail-photo','small','data-index="'+i+'" data-id="'+e(r.id)+'"')+'</div>').join('')+'</div></div>':'')+'</div></div>'
+ return heading('E-Mail','Nachrichten, Zählerstände und Schadensmeldungen an deine Ansprechpartner.')+'<div class="grid columns"><div class="card"><h2>Neue E-Mail</h2><form id="mailcenter" style="margin-top:14px"><label for="mailtype">Vorlage</label><select class="field" id="mailtype"><option value="general" '+(d.type==='general'?'selected':'')+'>Allgemeine Nachricht</option><option value="meter" '+(d.type==='meter'?'selected':'')+'>Zählerstand übermitteln</option><option value="damage" '+(d.type==='damage'?'selected':'')+'>Schadensmeldung</option></select><label for="mailobject">Objekt</label><select class="field" id="mailobject"><option value="">Objekt auswählen</option>'+state.objects.filter(o=>emailObjectAllowed(o.id)).map(o=>'<option value="'+e(o.id)+'" '+(o.id===d.objectId?'selected':'')+'>'+e(o.name)+'</option>').join('')+'</select>'+(d.type!=='general'?'<label for="mailrecord">'+(d.type==='meter'?'Zählerstand':'Schaden')+'</label><select class="field" id="mailrecord"><option value="">Eintrag auswählen</option>'+choices.map(c=>'<option value="'+e(c.id)+'" '+(c.id===d.recordId?'selected':'')+'>'+e(c.label)+'</option>').join('')+'</select>'+(!choices.length?'<p class="sub" style="margin:-6px 0 15px">Noch kein passender Eintrag vorhanden.</p>':''):'')+inp('Empfänger','recipient',d.recipient,'email','required placeholder="name@beispiel.de"')+inp('Betreff','subject',d.subject,'text','required maxlength="200"')+ta('Nachricht','body',d.body,'rows="8" required')+emailLogoPreview()+emailLogoHelp()+'<div class="inline email-send-actions">'+emailSendButtons('mailcenter')+'</div></form></div><div class="stack"><div class="card"><h2>Versand</h2><p class="muted" style="margin-top:8px">Die App erstellt ausschließlich E-Mail-Entwürfe mit eingebettetem Firmenlogo. Öffne den Entwurf in einem unterstützten Mailprogramm, um ihn zu versenden.</p></div>'+(r?.photos.length?'<div class="card"><h2>Schadensfotos</h2><p class="sub">Lade die Fotos herunter und hänge sie in deiner E-Mail an.</p><div class="photo-grid">'+r.photos.map((p,i)=>'<div class="photo-tile"><img src="'+p+'" alt="Schadensfoto '+(i+1)+'">'+btn('Foto '+(i+1),'mail-photo','small','data-index="'+i+'" data-id="'+e(r.id)+'"')+'</div>').join('')+'</div></div>':'')+'</div></div>'
 }
 function openEmailCenter(type='general',id=''){
  emailDraft={type,objectId:'',recordId:id,recipient:'',subject:'',body:''};prepareEmail(emailDraft);navTo('email');
 }
 function syncEmailForm(){const f=$('#mailcenter');if(!f)return;emailDraft.recipient=f.elements.recipient.value;emailDraft.subject=f.elements.subject.value;emailDraft.body=f.elements.body.value}
-function sendDraft(recipient,subject,body){if(!recipient||!subject||!body){notify('Empfänger, Betreff und Nachricht ausfüllen.');return}const uri='mailto:'+encodeURIComponent(recipient.trim()).replace('%40','@')+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);window.location.href=uri;notify('E-Mail-Programm wird geöffnet.');}
-async function copyDraft(recipient,subject,body){
- const plain='Empfänger: '+recipient+'\nBetreff: '+subject+'\n\n'+body,logo=emailLogo();
- if(logo&&navigator.clipboard?.write&&typeof ClipboardItem==='function'){
-  try{await navigator.clipboard.write([new ClipboardItem({'text/plain':new Blob([plain],{type:'text/plain'}),'text/html':new Blob([emailHtmlBody(body,logo.src)],{type:'text/html'})})]);notify(L('E-Mail mit Logo kopiert.'));return;}catch{}
- }
- try{await navigator.clipboard.writeText(plain);notify(L(logo?'Nur Text kopiert. Für das Logo die E-Mail-Datei nutzen.':'E-Mail-Entwurf kopiert.'));}catch{notify(L('Kopieren nicht möglich. Markiere den Nachrichtentext manuell.'));}
-}
 function composeEmail(id,jobId){
  if(!emailObjectAllowed(id)){notify(L('Keine Bearbeitungsfreigabe.'));return;}
  const o=getObj(id),t=jobId?getJob(jobId):null,account=window.Cloud?.currentEmail?.()||'';
@@ -1063,7 +1060,7 @@ function composeEmail(id,jobId){
  prepareEmail(d);
  if(t&&t.objectId===id){d.subject='Zum Auftrag: '+t.title+' – '+o.name;d.body='Guten Tag'+(o.contact?' '+o.contact:'')+',\n\nich melde mich wegen des Auftrags „'+t.title+'“ am '+short(t.date)+'.\n\n'+companyEmailSignature();}
  const types=[['general','Allgemeine Nachricht'],['meter','Zählerstand übermitteln'],['damage','Schadensmeldung']];
- mf(L('E-Mail an Ansprechpartner'),'<form id="emailform"><p class="object-mail-context"><strong>'+e(o.name)+'</strong>'+(o.contact?' · '+e(o.contact):'')+'</p><label for="objectmailtype">'+e(L('Vorlage (Deutsch)'))+'</label><select class="field" id="objectmailtype" name="type">'+types.map(([k,label])=>'<option value="'+k+'">'+e(L(label))+'</option>').join('')+'</select><div id="objectmailrecords" hidden><label for="objectmailrecord">'+e(L('Eintrag auswählen'))+'</label><select class="field" id="objectmailrecord" name="record"></select><p class="sub" id="objectmailhint"></p></div>'+inp(L('Empfänger'),'recipient',d.recipient,'email','required placeholder="name@beispiel.de"')+inp(L('Betreff'),'subject',d.subject,'text','required')+ta(L('Nachricht'),'body',d.body,'rows="8" required')+emailLogoPreview()+'<div id="objectmailphotos"></div>'+emailLogoHelp()+(!emailLogo()?'<p class="sub">'+e(L('Die Nachricht wird in deinem E-Mail-Programm geöffnet. Du entscheidest dort, ob du sie versendest.'))+'</p>':'')+'</form>','<div class="email-compose-controls">'+emailSendButtons('emailform','emailcopy')+'</div>');
+ mf(L('E-Mail an Ansprechpartner'),'<form id="emailform"><p class="object-mail-context"><strong>'+e(o.name)+'</strong>'+(o.contact?' · '+e(o.contact):'')+'</p><label for="objectmailtype">'+e(L('Vorlage (Deutsch)'))+'</label><select class="field" id="objectmailtype" name="type">'+types.map(([k,label])=>'<option value="'+k+'">'+e(L(label))+'</option>').join('')+'</select><div id="objectmailrecords" hidden><label for="objectmailrecord">'+e(L('Eintrag auswählen'))+'</label><select class="field" id="objectmailrecord" name="record"></select><p class="sub" id="objectmailhint"></p></div>'+inp(L('Empfänger'),'recipient',d.recipient,'email','required placeholder="name@beispiel.de"')+inp(L('Betreff'),'subject',d.subject,'text','required')+ta(L('Nachricht'),'body',d.body,'rows="8" required')+emailLogoPreview()+'<div id="objectmailphotos"></div>'+emailLogoHelp()+'</form>','<div class="email-compose-controls">'+emailSendButtons('emailform')+'</div>');
  const form=$('#emailform'),f=form.elements;
  for(const el of [f.recipient,f.subject,f.body])el.dir='ltr';
  const hasEdits=()=>f.recipient.value!==d.recipient||f.subject.value!==d.subject||f.body.value!==d.body;
@@ -1085,8 +1082,7 @@ function composeEmail(id,jobId){
   refresh();
  };
  f.record.onchange=()=>{if(emailObjectAllowed(id)&&replaceDraft()){d.recordId=f.record.value;refresh();}else f.record.value=d.recordId;};
- $('#emailcopy').onclick=()=>{if(allowed())copyDraft(f.recipient.value,f.subject.value,f.body.value);};
- form.onsubmit=ev=>{ev.preventDefault();if(allowed())(ev.submitter?.value==='logo'?downloadBrandedEmail:sendDraft)(f.recipient.value,f.subject.value,f.body.value);};
+ form.onsubmit=ev=>{ev.preventDefault();if(allowed())downloadBrandedEmail(f.recipient.value,f.subject.value,f.body.value);};
 }
 function materialForm(id=null){let m=state.materials.find(t=>t.id===id)||{name:'',qty:0,min:0,unit:'Stück',note:''};mf(id?'Material bearbeiten':'Neues Material','<form id="recordform">'+inp('Material','name',m.name,'text','required')+'<div class="formgrid"><div>'+inp('Bestand','qty',m.qty,'number','required min="0" step="any"')+'</div><div>'+inp('Mindestbestand','min',m.min,'number','required min="0" step="any"')+'</div></div>'+inp('Einheit','unit',m.unit)+ta('Notizen','note',m.note)+'</form>',formfoot(id?'delete-material':null,id));$('#recordform').onsubmit=ev=>{ev.preventDefault();let d=Object.fromEntries(new FormData(ev.target));if(!d.name.trim())return;let r={...d,id:id||uid(),qty:+d.qty,min:+d.min};if(id)Object.assign(m,r);else state.materials.push(r);modal.close();commit('Material gespeichert.')};}
 function meterRegisterForm(){
@@ -1199,7 +1195,7 @@ document.addEventListener('click',ev=>{
  case 'calendar-meters':openCalendarMeters(b.dataset.object,b.dataset.date);break;
  case 'meter-return':returnFromMeters();break;
  case 'worker-meter-back':openWorkerMeters(b.dataset.object);break;
- case 'email-object':composeEmail(id,b.dataset.job);break;case 'email-meter':openEmailCenter('meter',id);break;case 'email-damage':openEmailCenter('damage',id);break;case 'mailcenter-copy':syncEmailForm();if(emailDraft.objectId&&!emailObjectAllowed(emailDraft.objectId))break;copyDraft(emailDraft.recipient,emailDraft.subject,emailDraft.body);break;case 'mail-photo':{const p=mailDamageRecord(id)?.photos[+b.dataset.index];if(p){const a=document.createElement('a');a.href=p;a.download='Schadensfoto-'+(+b.dataset.index+1)+'.jpg';a.click()}break;}case 'new-object':objectForm();break;case 'edit-object':objectForm(id);break;case 'detail-object':if(getObj(id)&&(!window.Cloud?.configured||Cloud.canAdmin())){centerObject=id;centerTab='data';centerMobile=true;navTo('objects');}else detailObject(id);break;
+ case 'email-object':composeEmail(id,b.dataset.job);break;case 'email-meter':openEmailCenter('meter',id);break;case 'email-damage':openEmailCenter('damage',id);break;case 'mail-photo':{const p=mailDamageRecord(id)?.photos[+b.dataset.index];if(p){const a=document.createElement('a');a.href=p;a.download='Schadensfoto-'+(+b.dataset.index+1)+'.jpg';a.click()}break;}case 'new-object':objectForm();break;case 'edit-object':objectForm(id);break;case 'detail-object':if(getObj(id)&&(!window.Cloud?.configured||Cloud.canAdmin())){centerObject=id;centerTab='data';centerMobile=true;navTo('objects');}else detailObject(id);break;
  case 'delete-object':if((window.Cloud?.workflowData?.()||[]).some(r=>r.objectId===id&&['device','assignment','request','visit','extra','inventory_event'].includes(r.kind))){notify('Dieses Objekt besitzt verknüpfte Cloud-Einträge. Bitte die Einträge zuerst verwalten.');break;}if(confirm('Objekt löschen? Verknüpfte Aufträge bleiben erhalten.')){state.objects=state.objects.filter(o=>o.id!==id);if(meterObjectFilter===id)meterObjectFilter='all';state.jobs.forEach(t=>{if(t.objectId===id)t.objectId=''});state.meters.forEach(m=>{if(m.objectId===id)m.objectId=''});modal.close();commit('Objekt gelöscht.')}break;
  case 'new-material':materialForm();break;case 'edit-material':materialForm(id);break;case 'material-minus':case 'material-plus':{let m=state.materials.find(m=>m.id===id);if(m){m.qty=Math.max(0,m.qty+(a==='material-plus'?1:-1));commit('Bestand aktualisiert.')}break}
  case 'delete-material':if(confirm('Material löschen?')){state.materials=state.materials.filter(m=>m.id!==id);modal.close();commit('Material gelöscht.')}break;
@@ -1267,7 +1263,7 @@ document.addEventListener('change',ev=>{
  const mf={maptype:'type',mapdate:'date',mapcity:'city',mapstatus:'status',mapcat:'cat',mapobject:'object'};if(mf[el.id]){mapFilter[mf[el.id]]=el.value;placing=null;chosenMapJob=null;render()}
 });
 document.addEventListener('input',ev=>{if(ev.target.closest('#mailcenter')&&['recipient','subject','body'].includes(ev.target.name))syncEmailForm();if(ev.target.id==='jobsearch'){let pos=ev.target.selectionStart;filters.q=ev.target.value;render();let i=$('#jobsearch');i.focus();i.setSelectionRange(pos,pos)}});
-document.addEventListener('submit',ev=>{if(ev.target.id==='companyform'){ev.preventDefault();const form=ev.target,d=Object.fromEntries(new FormData(form));for(const k of companyFields)d[k]=String(d[k]||'').trim().slice(0,200);if(!d.name)return;if(d.website&&!/^https?:\/\//i.test(d.website))d.website='https://'+d.website;if(d.website){try{const u=new URL(d.website);if(!['http:','https:'].includes(u.protocol)||!u.hostname.includes('.'))throw Error();d.website=u.href.slice(0,200)}catch{notify('Bitte eine gültige Webseite eingeben.');return}}if(window.Cloud?.configured&&!Cloud.canAdmin())return;d.emailSignature=String(d.emailSignature||'').trim().slice(0,2000);if(!d.emailSignature)delete d.emailSignature;d.logo=companyLogoDraft;const old=state.company;state.company=d;if(!persist()){state.company=old;return}render();notify('Firmendaten und Visitenkarte gespeichert.');}else if(ev.target.id==='mailcenter'){ev.preventDefault();syncEmailForm();if(emailDraft.objectId&&!emailObjectAllowed(emailDraft.objectId)){notify(L('Keine Bearbeitungsfreigabe.'));return;}(ev.submitter?.value==='logo'?downloadBrandedEmail:sendDraft)(emailDraft.recipient,emailDraft.subject,emailDraft.body);}else if(ev.target.id==='nameform'){ev.preventDefault();state.prefs.name=ev.target.elements.name.value.trim().slice(0,80);commit('Name gespeichert.')}});
+document.addEventListener('submit',ev=>{if(ev.target.id==='companyform'){ev.preventDefault();const form=ev.target,d=Object.fromEntries(new FormData(form));for(const k of companyFields)d[k]=String(d[k]||'').trim().slice(0,200);if(!d.name)return;if(d.website&&!/^https?:\/\//i.test(d.website))d.website='https://'+d.website;if(d.website){try{const u=new URL(d.website);if(!['http:','https:'].includes(u.protocol)||!u.hostname.includes('.'))throw Error();d.website=u.href.slice(0,200)}catch{notify('Bitte eine gültige Webseite eingeben.');return}}if(window.Cloud?.configured&&!Cloud.canAdmin())return;d.emailSignature=String(d.emailSignature||'').trim().slice(0,2000);if(!d.emailSignature)delete d.emailSignature;d.logo=companyLogoDraft;const old=state.company;state.company=d;if(!persist()){state.company=old;return}render();notify('Firmendaten und Visitenkarte gespeichert.');}else if(ev.target.id==='mailcenter'){ev.preventDefault();syncEmailForm();if(emailDraft.objectId&&!emailObjectAllowed(emailDraft.objectId)){notify(L('Keine Bearbeitungsfreigabe.'));return;}downloadBrandedEmail(emailDraft.recipient,emailDraft.subject,emailDraft.body);}else if(ev.target.id==='nameform'){ev.preventDefault();state.prefs.name=ev.target.elements.name.value.trim().slice(0,80);commit('Name gespeichert.')}});
 // Import only operational records from a private file; customer master data stays in the file.
 // Stable source IDs and exact address checks avoid double-import and destructive restores.
 function planInvoiceMerge(packet, current, onDate=today()){
@@ -1378,7 +1374,9 @@ if(window.Cloud?.configured){
   savePrefs:p=>{cloudPrefs={...p};dirty=false;try{localStorage.setItem(prefKey,JSON.stringify(p))}catch{}},
   isEditing:()=>dirty,
   notify,
-  modal:mf
+  modal:mf,
+  emailInvitation:(recipient,subject,body)=>downloadBrandedEmail(recipient,subject,body+'\n\n'+companyEmailSignature()),
+  emailLogoReady:()=>!!emailLogo()
  });
 }else acceptCompanyInvite();
 // Cache only the public GitHub Pages app shell, never private hosted pages.
