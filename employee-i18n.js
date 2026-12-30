@@ -15,11 +15,11 @@ Object.assign(dictionary,{
  'Tabellenumfang':['Report range','مدة التقرير'],
  'Monat mit Vormonat':['Month and previous month','الشهر والشهر اللي فات'],
  'E-Mail-Empfänger (optional)':['Email recipient (optional)','الإيميل ديال اللي غادي يتوصل (اختياري)'],
- 'PDF mit Tabelle und Fotos. Der E-Mail-Entwurf enthält das Firmenlogo und die PDF als Anhang.':['PDF with table and photos. The email draft includes the company logo and the PDF attachment.','PDF فيه الجدول والتصاور. مسودة الإيميل فيها لوغو الشركة وملف PDF مرفق.'],
+ 'PDF wird heruntergeladen. Im E-Mail-Programm PDF anhängen und Logo am Ende der Signatur einsetzen.':['The PDF is downloaded. Attach the PDF in your email app and paste the logo at the end of the signature.','غادي يتحمّل PDF. زيدو فالإيميل ولصق اللوغو فآخر التوقيع.'],
  'Zurück':['Back','رجع'],
  'PDF teilen':['Share PDF','شارك PDF'],
  'PDF + E-Mail':['PDF + Email','PDF + الإيميل'],
- 'PDF + E-Mail mit Logo':['PDF + email with logo','PDF + الإيميل باللوغو'],
+ 'PDF + E-Mail öffnen':['PDF + open email','PDF + حل الإيميل'],
  'PDF herunterladen':['Download PDF','حمّل PDF'],
  'PDF erstellt.':['PDF created.','توجد PDF.'],
  'PDF konnte nicht erstellt werden.':['Could not create PDF.','ما قدرناش نوجدو PDF.'],
@@ -93,17 +93,16 @@ Object.assign(dictionary,{
 });
 Object.assign(dictionary,{
  'Firmenlogo':['Company logo','لوغو الشركة'],
- 'Logo in der E-Mail-Signatur':['Logo in the email signature','لوغو فالتوقيع ديال الإيميل'],
+ 'Firmenlogo zum Einsetzen':['Company logo to paste','لوغو الشركة للإلصاق'],
  'Hinweise & Zugang':['Notes & access','ملاحظات والدخول'],
- 'Öffne den E-Mail-Entwurf im E-Mail-Programm und versende ihn dort. Das Logo ist fest eingebettet.':['Open the email draft in your mail app and send it there. The logo is embedded.','حل مسودة الإيميل فالتطبيق ديال الإيميل وصيفطها من تما. اللوغو راه مدمج.'],
  'Firmenlogo fehlt. Bitte in den Unternehmensdaten hinterlegen.':['Company logo missing. Add it in company settings.','لوغو الشركة ناقص. زيدو فمعلومات الشركة.'],
- 'E-Mail mit Logo (.eml)':['Email with logo (.eml)','إيميل باللوغو (.eml)'],
- 'Mit Logo kopieren':['Copy with logo','كوپي باللوغو'],
- 'Nur Text öffnen':['Open text only','حل النص بوحدو'],
- 'E-Mail-Entwurf mit Logo erstellt.':['Email draft with logo created.','توجدت مسودة الإيميل باللوغو.'],
- 'Bitte Empfänger, Betreff, Nachricht und Firmenlogo prüfen.':['Check the recipient, subject, message and company logo.','راجع المستلم والموضوع والرسالة ولوغو الشركة.'],
- 'E-Mail mit Logo kopiert.':['Email with logo copied.','تنْسخ الإيميل باللوغو.'],
- 'Nur Text kopiert. Für das Logo die E-Mail-Datei nutzen.':['Text only copied. Use the email file for the logo.','تنْسخ غير النص. باش تزيد اللوغو استعمل ملف الإيميل.']
+ 'E-Mail öffnen & Logo kopieren':['Open email & copy logo','حل الإيميل ونسخ اللوغو'],
+ 'Logo wird kopiert. Im E-Mail-Programm am Ende der Signatur auf „Einsetzen“ tippen.':['The logo is copied. In your email app, tap Paste at the end of the signature.','غادي يتنسخ اللوغو. فالإيميل دير إلصاق فآخر التوقيع.'],
+ 'Logo kopiert. In der E-Mail am Ende der Signatur einsetzen.':['Logo copied. Paste at the end of your email signature.','تنسخ اللوغو. لصقو فآخر التوقيع ديال الإيميل.'],
+ 'Bild-Zwischenablage nicht verfügbar. Bitte Safari oder einen aktuellen Browser verwenden.':['Image clipboard unavailable. Use Safari or an up-to-date browser.','نسخ التصاور ما متاحش. استعمل Safari ولا متصفح محدّث.'],
+ 'Logo konnte nicht kopiert werden. Bitte Zwischenablage erlauben und erneut versuchen.':['Could not copy the logo. Allow clipboard access and try again.','ما قدرناش ننسخو اللوغو. سمح بالنسخ وعاود حاول.'],
+ 'E-Mail oder PDF konnte nicht geöffnet werden. Bitte erneut versuchen.':['Could not open email or PDF. Try again.','ما قدرناش نحلو الإيميل ولا PDF. عاود حاول.'],
+ 'Bitte Empfänger, Betreff, Nachricht und Firmenlogo prüfen.':['Check the recipient, subject, message and company logo.','راجع المستلم والموضوع والرسالة ولوغو الشركة.']
 });
 const text=(s)=>{const l=root.Workflow?.language?.();return root.Cloud?.canAdmin?.()||!l||l==='de'?s:dictionary[s]?.[l==='en'?0:1]||s;};
 root.EmployeeText={text,dictionary};

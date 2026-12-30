@@ -51,7 +51,7 @@ test('every chat translation key exists in all three languages',()=>{
 });
 test('new source scripts and cache versions match',()=>{
  const h=read('index.html'),sw=read('sw.js');
- for(const f of ['offline.js','employee-i18n.js','chat.js','nav-icons.js','cloud.js','workflow.js','meter-ocr.js','extra.js','app.js']){assert.ok(h.includes(f+'?v=workflow164'));assert.ok(sw.includes(f+'?v=workflow164'));}
+ for(const f of ['offline.js','employee-i18n.js','chat.js','nav-icons.js','cloud.js','workflow.js','meter-ocr.js','extra.js','app.js']){assert.ok(h.includes(f+'?v=workflow165'));assert.ok(sw.includes(f+'?v=workflow165'));}
 });
 
 test('discard only independent atomic outbox operations, not ancestors of later edits',()=>{
