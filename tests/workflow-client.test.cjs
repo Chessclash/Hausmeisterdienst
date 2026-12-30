@@ -20,7 +20,7 @@ function fixture(isAdmin=false,{planner=true,cancelReady=true,online=true,canJob
  W.attach(api);
  const record=(extra={})=>({...W._test.record('assignment',{id:'task1',objectId:'A',assignee:'max@example.test',title:'Kellertür reparieren',date:'',allowedDates:['2026-12-28','2026-12-29'],...extra}),revision:1});
  const click=(action,id,extra={})=>listeners.click({target:{closest:()=>({dataset:{wf:action,id,...extra}})}});
- return {W,app,records,writes,record,click,api,objects,due,extraCalls,jobs,planned,cancels,notifications};
+ return {W,Cloud,app,records,writes,record,click,api,objects,due,extraCalls,jobs,planned,cancels,notifications};
 }
 test('flexible assignment appears in week and can be scheduled',async()=>{
  const f=fixture();f.records.push(f.record());f.W.renderEmployee();f.click('view','week');
@@ -152,10 +152,10 @@ test('direct meter shortcut from employee calendar and appointment detail uses o
  f.click('assignment-detail','task1');assert.match(f.api.dialog.foot,/data-wf="calendar-meter" data-id="A"/);
  f.records[0].status='Erledigt';f.W.renderEmployee();assert.match(f.app.innerHTML,/data-wf="calendar-meter" data-id="A"/);
 });
-test('quick actions put completion and meters first, move stays direct and removal is in More; notes follow the visit',()=>{
+test('quick actions put completion and meters first, move stays direct and removal is direct; notes follow the visit',()=>{
  const f=fixture();f.records.push(normalVisit(f));f.W.renderEmployee();const h=f.app.innerHTML;
  assert.match(h,/visit-primary-actions[^]*?data-wf="assign-status"[^]*?data-status="Erledigt"[^]*?data-wf="calendar-meter"/);
- assert.match(h,/visit-secondary-actions[^]*?data-wf="appointment-date"[^]*?<details class="visit-more">[^]*?Weitere Aktionen[^]*?data-wf="appointment-remove"/);
+ assert.match(h,/visit-secondary-actions[^]*?data-wf="appointment-date"[^]*?data-wf="appointment-remove"[^]*?<details class="visit-more">[^]*?Weitere Aktionen/);
  assert.ok(h.indexOf('wf-day-list')<h.indexOf('data-wf="day-note"'));assert.match(h,/1 Einsatz</);
  f.click('lang','en');assert.match(f.app.innerHTML,/Mark done/);assert.match(f.app.innerHTML,/More actions/);
  f.click('lang','ary');assert.match(f.app.innerHTML,/dir="rtl"/);assert.match(f.app.innerHTML,/سالي الخدمة/);
@@ -207,4 +207,25 @@ test('employee object and report list stay scoped and admin object center is den
  f.W.renderEmployee();f.click('object','A');
  assert.match(f.app.innerHTML,/Mein Bedarf/);assert.doesNotMatch(f.app.innerHTML,/Fremder Bedarf|Gesperrter Bedarf/);
  assert.equal(f.W.objectCenter('A','stock'),'');assert.equal(f.W.objectInbox(),'');
+});
+
+test('property view prioritizes open service rows and folds completion history without duplicate meter buttons',()=>{
+ const f=fixture();f.jobs.push(turnusJob({status:'Erledigt',date:'2026-12-27'}));f.records.push(f.record({date:'2026-12-29'}));
+ f.W.renderEmployee();f.click('tab','objects');f.click('object','A');
+ const h=f.app.innerHTML;
+ assert.match(h,/Offene Aufträge.*Kellertür reparieren/);
+ assert.match(h,/<details class="completed-archive"><summary>Erledigte Einsätze \(1\)/);
+ assert.doesNotMatch(h,/data-wf="calendar-meter"/);
+ assert.match(h,/27.*Dez/);
+});
+test('removal waits for pending sync and closes dialog instead of silently blocking',async()=>{
+ const f=fixture();f.records.push(normalVisit(f));let resumed=0;f.api.modal.close=()=>{};
+ f.W.renderEmployee(); // Queue is normally omitted in fixture; supply it through the fixture Cloud below.
+ f.Cloud.queueState=()=>({count:1});f.Cloud.resumeSync=()=>resumed++;
+ f.click('appointment-remove-confirm','visit_A');await wait();
+ assert.equal(resumed,1);assert.equal(f.cancels.length,0);assert.match(f.notifications.at(-1),/synchronisieren/);
+});
+test('visit report prefills the selected calendar date rather than today',()=>{
+ const f=fixture();f.W.renderEmployee();f.click('visit-report','A',{date:'2027-01-05'});assert.match(f.api.dialog.body,/data-date="2027-01-05"/);
+ f.click('report-choice','Zusatzeinsatz',{object:'A',date:'2027-01-05'});assert.deepEqual(f.extraCalls,[['2027-01-05','A','Zusatzeinsatz']]);
 });

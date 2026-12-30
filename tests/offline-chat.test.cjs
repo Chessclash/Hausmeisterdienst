@@ -51,5 +51,11 @@ test('every chat translation key exists in all three languages',()=>{
 });
 test('new source scripts and cache versions match',()=>{
  const h=read('index.html'),sw=read('sw.js');
- for(const f of ['offline.js','employee-i18n.js','chat.js','nav-icons.js','cloud.js','workflow.js','meter-ocr.js','extra.js','app.js']){assert.ok(h.includes(f+'?v=workflow160'));assert.ok(sw.includes(f+'?v=workflow160'));}
+ for(const f of ['offline.js','employee-i18n.js','chat.js','nav-icons.js','cloud.js','workflow.js','meter-ocr.js','extra.js','app.js']){assert.ok(h.includes(f+'?v=workflow161'));assert.ok(sw.includes(f+'?v=workflow161'));}
+});
+
+test('discard only independent atomic outbox operations, not ancestors of later edits',()=>{
+ const O=require('../offline.js');
+ const entries=[{id:'a',items:[{collection:'records',id:'A'},{collection:'records',id:'B'}]},{id:'b',items:[{collection:'records',id:'B'}]},{id:'c',items:[{collection:'workflows',id:'C'}]}];
+ assert.equal(O.canDiscard(entries,'a'),false);assert.equal(O.canDiscard(entries,'b'),true);assert.equal(O.canDiscard(entries,'c'),true);assert.equal(O.canDiscard(entries,'missing'),false);
 });

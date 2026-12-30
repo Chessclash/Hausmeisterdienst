@@ -572,3 +572,30 @@ button.wf-object{text-align:start;display:flex;flex-direction:row;align-items:ce
 .center-tabs{grid-template-columns:repeat(5,minmax(0,1fr))}
 @media(max-width:850px){.center-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:420px){.center-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* 16.1: compact property tasks, clear planning actions, optional team week */
+.team-week{margin-bottom:14px;padding:12px}
+.team-week>summary,.completed-archive>summary{cursor:pointer;font-weight:700;padding:10px 0}
+.team-week table{min-width:740px;width:100%;table-layout:fixed;border-collapse:collapse}
+.team-week th,.team-week td{vertical-align:top;padding:6px;border:1px solid var(--border,#d9e1e6)}
+.team-week th:first-child{width:140px;text-align:start}
+.team-week-cell{width:100%;min-height:44px;background:transparent;color:inherit;border:0;text-align:start;cursor:pointer;display:flex;flex-direction:column;gap:4px;padding:4px;font:inherit}
+.team-week-cell span{display:block;font-size:.82rem;overflow-wrap:anywhere;padding:4px 5px;background:#fff2d6;color:#253447;border-radius:5px}
+.team-week-cell span.done{background:#d9f1e4;color:#216b4b}
+.team-week-cell span.sub{background:transparent;color:inherit}
+.team-week-cell:focus-visible,.object-task-row:focus-visible{outline:2px solid #5b9eb6;outline-offset:2px}
+.completed-archive{border-top:1px solid var(--border,#d9e1e6);margin-top:12px}
+.object-task-list{margin-top:10px}
+.object-task-list h3{margin:0 0 7px}
+.object-task-row{display:flex;align-items:center;text-align:start;gap:10px;width:100%;padding:12px 0;background:transparent;border:0;border-bottom:1px solid var(--border,#d9e1e6);color:inherit;font:inherit;cursor:pointer;min-height:48px}
+.object-task-row strong,.object-task-row small{display:block;overflow-wrap:anywhere}
+.object-task-row small{font-size:.84rem;margin-top:3px;opacity:.76}
+.object-task-row .wf-pill{flex-shrink:0}
+.center-tabs{flex-wrap:wrap}
+.visit-secondary-actions{flex-wrap:wrap;gap:6px}
+.visit-secondary-actions>button{flex:1 1 auto;min-height:42px}
+.visit-secondary-actions .visit-more{flex:1 1 auto}
+.offline-operation{padding:10px 0;border-top:1px solid var(--border,#d9e1e6);display:flex;flex-wrap:wrap;gap:7px}
+.offline-operation strong{width:100%;overflow-wrap:anywhere}
+.order-date{margin:9px 0}.order-date>small{font-weight:600;display:block;margin-bottom:4px}
+.center-overview-shortcuts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}.center-overview-shortcuts .btn{flex:1 1 auto}

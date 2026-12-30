@@ -68,11 +68,11 @@ test('admin direct shortcut is attached to planned object, including finished vi
  }
  assert.doesNotMatch(ctx.plannerTile({type:'job',id:'J',objectId:'',date:'2027-01-03',status:'Offen',title:'Freier Auftrag',services:'Sonstiges'}),/calendar-meters/);
 });
-test('admin quick actions put completion beside meters; protected removal is in More and completed entries keep meter access',()=>{
+test('admin quick actions put completion beside meters; protected removal is direct and completed entries keep meter access',()=>{
  const ctx=vm.createContext({window:{Workflow:{adminCanRemove:()=>true}},adminCalendarAccess:()=>true,getObj:()=>({name:'Objekt A'}),e:s=>String(s??''),btn:(l,a,c,attrs)=>'<button data-action="'+a+'" '+attrs+'>'+l+'</button>',badge:s=>s,staffName:()=> 'Max',statusClass:()=>'',canRemoveCalendarGroup:()=>true});
  vm.runInContext(app.slice(app.indexOf('function calendarMeterButton('),app.indexOf('function calendarDayRows(')),ctx);
  const r={type:'visit',id:'V',objectId:'A',date:'2026-12-29',status:'Offen',title:'Objektbesuch',services:'Objektbesuch'};
- const h=ctx.plannerTile(r);assert.match(h,/visit-primary-actions[^]*?data-action="planner-complete"[^]*?data-action="calendar-meters"/);assert.match(h,/visit-secondary-actions[^]*?planner-visit-move[^]*?<details class="visit-more">[^]*?planner-appointment-remove/);
+ const h=ctx.plannerTile(r);assert.match(h,/visit-primary-actions[^]*?data-action="planner-complete"[^]*?data-action="calendar-meters"/);assert.match(h,/visit-secondary-actions[^]*?planner-visit-move[^]*?planner-appointment-remove[^]*?<details class="visit-more">/);
  assert.doesNotMatch(ctx.plannerTile({...r,status:'Erledigt'}),/planner-complete|planner-appointment-remove|planner-visit-move/);assert.match(ctx.plannerTile({...r,status:'Erledigt'}),/calendar-meters/);
  assert.doesNotMatch(ctx.plannerTile({...r,date:''}),/planner-complete/);
 });

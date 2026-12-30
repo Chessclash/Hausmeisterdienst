@@ -100,3 +100,9 @@ test('fixed occurrence cap and inventory lifecycle are protected by server predi
  assert.match(extract('inventoryEvent'),/!existsAfter\(ref\)/);
  assert.match(rules,/match \/inventory_history\/\{id\} \{\s*allow read: if admin\(\);\s*allow create: if admin\(\) && inventoryEvent\(id\);\s*allow update, delete: if false/);
 });
+
+test('partial first week cannot produce more visits than remaining days',()=>{
+ const rule={...r,start:'2027-01-03',frequency:'7x wöchentlich'};
+ const first=frontend.generate(rule,'2027-01-03');
+ assert.equal(first.length,1);assert.equal(first[0].start,'2027-01-03');assert.equal(first[0].due,'2027-01-03');
+});

@@ -22,6 +22,13 @@ let opening;
 function db(){if(!opening)opening=new Promise((resolve,reject)=>{if(!root.indexedDB){reject(Error('offlineStorage'));return}const r=root.indexedDB.open('auftrag-objekt-outbox-v1',1);r.onupgradeneeded=()=>{r.result.createObjectStore('outboxes')};r.onsuccess=()=>{const d=r.result;d.onversionchange=()=>{d.close();opening=null};resolve(d)};r.onerror=()=>reject(Error('offlineStorage'));r.onblocked=()=>reject(Error('offlineStorage'));}).catch(e=>{opening=null;throw e});return opening;}
 async function read(key){const d=await db();return new Promise((resolve,reject)=>{const t=d.transaction('outboxes','readonly'),r=t.objectStore('outboxes').get(key);r.onsuccess=()=>resolve(r.result||empty());r.onerror=()=>reject(Error('offlineStorage'));});}
 async function replace(key,seq,entries){validateEntries(entries);const d=await db();return new Promise((resolve,reject)=>{const t=d.transaction('outboxes','readwrite'),s=t.objectStore('outboxes'),r=s.get(key);let next,problem='offlineStorage';r.onsuccess=()=>{const prior=r.result||empty();if(prior.seq!==seq){problem='offlineOtherTab';t.abort();return}next={seq:seq+1,entries:copy(entries)};s.put(next,key)};t.oncomplete=()=>resolve(next);t.onabort=()=>reject(Error(problem));t.onerror=()=>{};});}
-root.OfflineOutbox={read,replace,empty,item,operation,disposition,canonical,validateEntries};
+// An operation is atomic; discarding an earlier write with a later dependent
+// revision would break the outbox. Independent operations remain untouched.
+function canDiscard(entries,id){
+ const i=entries.findIndex(o=>o.id===id);if(i<0)return false;
+ const keys=new Set(entries[i].items.map(e=>e.collection+'/'+e.id));
+ return !entries.slice(i+1).some(o=>o.items.some(e=>keys.has(e.collection+'/'+e.id)));
+}
+root.OfflineOutbox={canDiscard,read,replace,empty,item,operation,disposition,canonical,validateEntries};
 if(typeof module!=='undefined')module.exports=root.OfflineOutbox;
 })(typeof window==='undefined'?globalThis:window);
