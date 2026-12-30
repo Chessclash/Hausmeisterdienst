@@ -66,6 +66,30 @@ Object.assign(dictionary,{
  'Ablesung entfernt.':['Reading removed.','تحيدات القراءة.'],
  'Ohne Objekt':['No property','بلا مكان']
 });
+Object.assign(dictionary,{
+ 'Ansprechpartner':['Contact person','الشخص المسؤول'],
+ 'Keine E-Mail-Adresse hinterlegt':['No email address saved','ما كاينش إيميل مسجل'],
+ 'E-Mail schreiben':['Write email','كتب إيميل'],
+ 'E-Mail an Ansprechpartner':['Email contact person','إيميل للشخص المسؤول'],
+ 'Vorlage wechseln und bisherigen Entwurf ersetzen?':['Switch template and replace the current draft?','تبدل النموذج وتعوض المسودة الحالية؟'],
+ 'Vorlage (Deutsch)':['Template (German)','نموذج بالألمانية'],
+ 'Allgemeine Nachricht':['General message','رسالة عامة'],
+ 'Zählerstand übermitteln':['Send meter reading','صيفط قراءة العداد'],
+ 'Schadensmeldung':['Damage report','بلغ على ضرر'],
+ 'Eintrag auswählen':['Select entry','اختار التسجيل'],
+ 'Noch kein passender Eintrag vorhanden.':['No matching entry yet.','ما كاين حتى تسجيل مناسب دابا.'],
+ 'Empfänger':['Recipient','المستلم'],
+ 'Betreff':['Subject','الموضوع'],
+ 'Nachricht':['Message','الرسالة'],
+ 'Text kopieren':['Copy text','نسخ النص'],
+ 'E-Mail öffnen':['Open email','حل الإيميل'],
+ 'Fotos herunterladen und bei Bedarf in der E-Mail anhängen.':['Download photos and attach them to your email if needed.','نزّل التصاور وزيدهم فالإيميل إلا احتجتيهم.'],
+ 'Die Nachricht wird in deinem E-Mail-Programm geöffnet. Du entscheidest dort, ob du sie versendest.':['The draft opens in your email app. You decide whether to send it.','المسودة غادي تحلّ فتطبيق الإيميل. نتا اللي كتقرر واش تصيفطها.'],
+ 'E-Mail-Programm wird geöffnet.':['Opening your email app.','كنحلو تطبيق الإيميل.'],
+ 'E-Mail-Entwurf kopiert.':['Email draft copied.','تنْسخات مسودة الإيميل.'],
+ 'Empfänger, Betreff und Nachricht ausfüllen.':['Fill in recipient, subject and message.','عمر المستلم والموضوع والرسالة.'],
+ 'Kopieren nicht möglich. Markiere den Nachrichtentext manuell.':['Cannot copy. Select the message text manually.','ما قدرناش ننسخو النص. حدّدو بيدك.']
+});
 const text=(s)=>{const l=root.Workflow?.language?.();return root.Cloud?.canAdmin?.()||!l||l==='de'?s:dictionary[s]?.[l==='en'?0:1]||s;};
 root.EmployeeText={text,dictionary};
 })(window);

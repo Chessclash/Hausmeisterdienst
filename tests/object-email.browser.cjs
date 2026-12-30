@@ -1,0 +1,68 @@
+/* Local browser checks: synthetic company/property data, no production requests or email sending. */
+const assert=require('node:assert/strict'),path=require('node:path');
+const {chromium}=require('playwright');
+const source=name=>path.join(__dirname,'..',name);
+(async()=>{
+ const browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),headless:true,args:['--no-sandbox']});
+ try{
+  const page=await browser.newPage({viewport:{width:1250,height:900}});
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.route('https://fixture.test/**',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div id="app"></div><dialog id="modal"></dialog><div id="toast"></div><input id="importfile" type="file">'}));
+  await page.goto('https://fixture.test/');
+  await page.evaluate(()=>{
+   const company={name:'Muster Hausservice',street:'Musterweg 1',postal:'12345',city:'Berlin',phone:'030 12345',email:'buero@example.test',website:'https://example.test'};
+   const objects=[{id:'A',name:'Objekt A',address:'Hausstraße 2',contact:'Frau Test',email:'kontakt@example.test',city:'Berlin',categories:['Reinigung']},{id:'B',name:'Objekt B',email:'fremd@example.test',city:'Berlin'}];
+   const meters=[{id:'MA',name:'Strom',objectId:'A',serial:'SER-A',kind:'Strom',date:'2026-12-29',value:42,unit:'kWh'},{id:'MB',name:'Fremder Zähler',objectId:'B',date:'2026-12-29',value:99,unit:'kWh'}];
+   const jobs=[{id:'JA',title:'Leuchte',objectId:'A',date:'2026-12-29',categories:['Schadensmeldung'],note:'defekt',status:'Offen'}];
+   localStorage.setItem('hausmeister-pro-2',JSON.stringify({company,objects,meters,jobs,materials:[],employees:[],prefs:{}}));
+   Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text}}});
+  });
+  await page.addStyleTag({path:source('style.css')});
+  for(const name of ['nav-icons.js','employee-i18n.js','workflow.js','app.js'])await page.addScriptTag({path:source(name)});
+  await page.locator('.sidebar [data-nav="objects"]').click();
+  await page.getByRole('button',{name:'E-Mail schreiben'}).click();
+  const form=page.locator('#emailform');
+  assert.equal(await form.locator('[name=recipient]').inputValue(),'kontakt@example.test');
+  assert.match(await form.locator('[name=body]').inputValue(),/Mit freundlichen Grüßen\n\nMuster Hausservice\nMusterweg 1\n12345 Berlin\nTel.: 030 12345\nE-Mail: buero@example.test/);
+  await form.locator('[name=type]').selectOption('meter');
+  assert.equal(await form.locator('[name=record]').inputValue(),'MA');
+  assert.match(await form.locator('[name=body]').inputValue(),/Zählernummer: SER-A/);
+  assert.doesNotMatch(await form.locator('[name=record]').textContent(),/Fremder Zähler/);
+  await form.locator('[name=type]').selectOption('damage');
+  assert.match(await form.locator('[name=body]').inputValue(),/Schaden: Leuchte/);
+  await page.locator('#emailcopy').click();
+  assert.match(await page.evaluate(()=>window.copied),/Empfänger: kontakt@example.test/);
+  await page.getByRole('button',{name:'Abbrechen',exact:true}).click();
+  await page.locator('.sidebar .admin-more-nav summary').click();
+  await page.locator('.sidebar [data-nav="company"]').click();
+  await page.locator('#f_emailSignature').fill('Viele Grüße\nMuster-Team');
+  await page.getByRole('button',{name:'Firmendaten speichern'}).click();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('hausmeister-pro-2')).company.emailSignature),'Viele Grüße\nMuster-Team');
+  await page.locator('.sidebar [data-nav="objects"]').click();
+  await page.getByRole('button',{name:'E-Mail schreiben'}).click();
+  assert.match(await form.locator('[name=body]').inputValue(),/Viele Grüße\nMuster-Team$/);
+  await page.getByRole('button',{name:'Abbrechen',exact:true}).click();
+  // Employee shell: same real code, restricted role, no live backend.
+  await page.setViewportSize({width:390,height:844});
+  await page.evaluate(()=>{
+   let allowed=true;
+   window.__revoke=()=>{allowed=false};
+   window.Cloud={configured:true,canAdmin:()=>false,workflowReady:()=>true,allowed:id=>id==='A'&&allowed,can:()=>true,canAction:()=>true,currentEmail:()=> 'person@example.test',memberName:()=> 'Person',workflowData:()=>[{kind:'request',category:'Schaden',objectId:'A',id:'WF',assignee:'person@example.test',title:'Tür beschädigt',createdOn:'2026-12-29',status:'Neu',note:'Türschloss',photos:[]}],decorate(){},isPending:()=>false,chatBadge:()=>0,inventoryReady:()=>true};
+   render();
+  });
+  await page.locator('.wf-nav').getByText('Objekte',{exact:true}).click();
+  assert.equal(await page.locator('[data-wf=object][data-id=B]').count(),0);
+  await page.locator('[data-wf=object][data-id=A]').click();
+  await page.getByRole('button',{name:'E-Mail schreiben'}).click();
+  assert.match(await form.locator('[name=body]').inputValue(),/Muster-Team$/);
+  await form.locator('[name=type]').selectOption('damage');
+  await form.locator('[name=record]').selectOption('wf:WF');
+  assert.match(await form.locator('[name=body]').inputValue(),/Tür beschädigt/);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  const old=await page.evaluate(()=>window.copied);
+  await page.evaluate(()=>__revoke());await page.locator('#emailcopy').click();
+  assert.equal(await page.evaluate(()=>window.copied),old);
+  assert.deepEqual(errors,[]);
+  console.log('Object email browser tests passed (admin and employee, default/custom signature, templates, scoped records, revoked access, mobile).');
+ }finally{await browser.close()}
+})().catch(err=>{console.error(err);process.exitCode=1;});

@@ -599,3 +599,20 @@ button.wf-object{text-align:start;display:flex;flex-direction:row;align-items:ce
 .offline-operation strong{width:100%;overflow-wrap:anywhere}
 .order-date{margin:9px 0}.order-date>small{font-weight:600;display:block;margin-bottom:4px}
 .center-overview-shortcuts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}.center-overview-shortcuts .btn{flex:1 1 auto}
+
+/* 16.2: contact actions near object identity, compact on phones and tablets. */
+.object-mail-contact{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid var(--line,#dbe2e6);border-radius:12px;margin:12px 0;background:var(--bg)}
+.object-mail-recipient{flex:1;min-width:0;display:grid;gap:3px;overflow-wrap:anywhere}
+.object-mail-recipient small{font-size:.82rem;color:var(--muted,#667987)}
+.object-mail-btn{display:inline-flex!important;align-items:center;justify-content:center;gap:7px;min-height:44px;white-space:nowrap;flex-shrink:0;color:var(--blue)}
+.object-mail-btn .nav-svg{width:20px;height:20px}
+.wf-object-actions{margin-top:8px}
+.wf-worker .object-mail-contact{margin:10px 0}
+.company-signature{border:1px solid var(--line,#dbe2e6);border-radius:12px;padding:14px;min-width:0;margin:8px 0}
+.company-signature legend{font-weight:700;padding:0 6px}
+.company-signature .signature-preview{overflow-wrap:anywhere;white-space:pre-wrap;margin:10px 0 0}
+.company-signature summary{cursor:pointer}
+.object-mail-context{overflow-wrap:anywhere;margin-bottom:12px}
+#objectmailhint:empty{display:none}
+@media(max-width:390px){.object-mail-contact{flex-wrap:wrap}.object-mail-btn{flex:1;min-width:100%}}
+.darkmode .object-mail-contact{background:var(--surface,#213344);border-color:var(--line,#435969)}
