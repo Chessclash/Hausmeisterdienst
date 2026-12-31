@@ -108,6 +108,17 @@ const {doc,setDoc,getDoc,getDocs,collection,query,where,deleteDoc,serverTimestam
  await assertSucceeds(setDoc(doc(w,'workflows','wseries_planned_series_2'),{...wfNext,status:'Erledigt',...workerMeta}));
  assert.equal((await getDoc(doc(a,'workflows','wseries_planned_series_2'))).data().date,'2027-01-09');
  console.log('9 planned-series and alternate-site authorization assertions passed.');
+ // Own untouched worker visit: archive and restore atomically; other bins remain private.
+ const visitId='visit_own_recycle',visitRef=doc(w,'workflows',visitId);
+ const visit={...assignment(visitId),kind:'visit',title:'Objektbesuch',category:'Objektbesuch',fixed:false,allowedDates:[],revision:1,updatedBy:'worker-uid',updatedEmail:email,updatedAt:serverTimestamp()};
+ await assertSucceeds(setDoc(visitRef,visit));
+ const visitSnapshot=(await getDoc(visitRef)).data(),workerBin=doc(w,'recycle_bin','worker_visit_bin');
+ const workerTrash={collection:'workflows',sourceId:visitId,snapshot:visitSnapshot,deletedBy:'worker-uid',deletedEmail:email,deletedAt:serverTimestamp()};
+ const wrm=writeBatch(w);wrm.set(workerBin,workerTrash);wrm.delete(visitRef);await assertSucceeds(wrm.commit());
+ await assertSucceeds(getDoc(workerBin));
+ await assertFails(getDoc(doc(db('other-uid',other),'recycle_bin','worker_visit_bin')));
+ const wrestore=writeBatch(w);wrestore.set(visitRef,{...visitSnapshot,revision:1,updatedBy:'worker-uid',updatedEmail:email,updatedAt:serverTimestamp()});wrestore.delete(workerBin);await assertSucceeds(wrestore.commit());
+ console.log('5 employee undo authorization assertions passed.');
  console.log('10 additional group recovery, uniqueness and series assertions passed.');
  
  await env.withSecurityRulesDisabled(async c=>setDoc(doc(c.firestore(),'members',email),member([])));

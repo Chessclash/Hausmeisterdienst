@@ -326,9 +326,17 @@ service cloud.firestore {
           d.snapshot.status == 'Offen' && !('series' in d.snapshot) && d.snapshot.note == '' && d.snapshot.photos.size() == 0 &&
           (d.snapshot.kind != 'visit' || !d.snapshot.fixed));
     }
+    function ownTrash(d) {
+      return d.deletedBy == request.auth.uid && d.deletedEmail == email() &&
+        ((d.collection == 'records' && cancelOwnTurnus(d.snapshot)) ||
+         (d.collection == 'workflows' && d.snapshot.kind == 'visit' &&
+           workflowScope(d.snapshot) && right('jobs') && d.snapshot.status == 'Offen' &&
+           !d.snapshot.fixed && d.snapshot.note == '' && d.snapshot.photos.size() == 0));
+    }
     match /recycle_bin/{id} {
-      allow read: if admin();
-      allow create: if admin() &&
+      allow get: if admin() || (member() && ownTrash(resource.data));
+      allow list: if admin();
+      allow create: if member() && (admin() || ownTrash(request.resource.data)) &&
         request.resource.data.keys().hasOnly(['collection','sourceId','snapshot','deletedBy','deletedEmail','deletedAt']) &&
         request.resource.data.keys().hasAll(['collection','sourceId','snapshot','deletedBy','deletedEmail','deletedAt']) &&
         id.matches('[A-Za-z0-9_-]{1,100}') &&
@@ -344,7 +352,7 @@ service cloud.firestore {
       allow update: if false;
       // Restore only the exact snapshot with new audit metadata. The target's own
       // creation rules also run (revision, assignment, active object).
-      allow delete: if admin() && trashEligible(resource.data) &&
+      allow delete: if member() && (admin() || ownTrash(resource.data)) && trashEligible(resource.data) &&
         !exists(trashPath(resource.data)) && existsAfter(trashPath(resource.data)) &&
         getAfter(trashPath(resource.data)).data.diff(resource.data.snapshot).affectedKeys()
           .hasOnly(['revision','updatedBy','updatedEmail','updatedAt']) &&
@@ -505,6 +513,7 @@ service cloud.firestore {
         next.status in ['Offen','In Arbeit','Erledigt'] && next.note is string && next.note.size() <= 5000 && photoList(next.photos) &&
         ((next.date == '' && !next.fixed && next.status == 'Offen') || (validCalendarDate(next.date) && next.date in next.allowedDates)) &&
         (next.date == old.date || (!old.fixed && old.status == 'Offen' && next.status == 'Offen')) &&
+        (old.status != 'Erledigt' || old.get('nextId','') == '' || next.status == 'Erledigt') &&
         workflowSeriesLink(old,next);
     }
     function workerSeriesCreate(id) {return workflowSeriesFollowup(id,request.resource.data,membership());}
@@ -512,7 +521,6 @@ service cloud.firestore {
     function workflowValid(id) {
       let d = request.resource.data;
       return d.keys().hasOnly(['id','kind','objectId','assignee','title','note','status','date','allowedDates','fixed','category','qty','unit','serial','urgent','photos','createdOn','revision','updatedBy','updatedEmail','updatedAt','site','series','previousId','nextId']) && workflowExtras(d) &&
-        d.keys().hasAll(['id','kind','objectId','assignee','title','note','status','date','allowedDates','fixed','category','qty','unit','serial','urgent','photos','createdOn','revision','updatedBy','updatedEmail','updatedAt']) &&
         d.id == id && id.matches('[A-Za-z0-9_-]{1,100}') &&
         d.kind in ['assignment','request','device','extra','visit','route'] &&
         d.objectId is string && ((d.kind == 'route' && d.objectId == '') || (d.kind != 'route' && d.objectId.matches('[A-Za-z0-9_-]{1,100}'))) &&
@@ -520,14 +528,14 @@ service cloud.firestore {
         d.note is string && d.note.size() <= 5000 && d.assignee is string &&
         d.category is string && d.category.size() <= 100 && d.qty is string && d.qty.size() <= 80 &&
         d.unit is string && d.unit.size() <= 80 && d.serial is string && d.serial.size() <= 120 &&
-        d.urgent is bool && d.fixed is bool && photoList(d.photos) && dateString(d.createdOn) &&
+        d.urgent is bool && d.fixed is bool && photoList(d.photos) && validCalendarDate(d.createdOn) &&
         d.allowedDates is list && d.allowedDates.size() <= 7 && d.date is string &&
         d.revision is int && d.revision > 0 && d.updatedBy == request.auth.uid &&
         d.updatedEmail == email() && d.updatedAt == request.time &&
         ((d.kind == 'assignment' && d.assignee.size() > 0 && d.allowedDates.size() > 0 &&
           d.status in ['Offen','In Arbeit','Erledigt'] &&
           ((d.date == '' && !d.fixed && d.status == 'Offen') ||
-           (dateString(d.date) && d.date in d.allowedDates))) ||
+           (validCalendarDate(d.date) && d.date in d.allowedDates))) ||
          (d.kind == 'request' && d.category in ['Material','Gerät','Schaden'] &&
           d.status in ['Neu','Bestellt','Erledigt'] && d.date == '' && !d.fixed && d.allowedDates.size() == 0) ||
          (d.kind == 'device' && d.status in ['Einsatzbereit','Defekt','Wartung'] &&
@@ -606,16 +614,25 @@ service cloud.firestore {
     match /workflows/{id} {
       allow get: if member() && (admin() || resource == null || workflowScope(resource.data));
       allow list: if member() && (admin() || workflowScope(resource.data));
-      allow create: if verified() && ((request.resource.data.kind == 'assignment' && request.resource.data.get('previousId','') != '' && !admin()) ? workerSeriesCreate(id) : (member() && workflowValid(id) && (request.resource.data.kind == 'route' || workflowObject(request.resource.data)) && request.resource.data.revision == 1 &&
-        (!(request.resource.data.kind in ['assignment','visit']) || activeProperty(request.resource.data.objectId)) && uniqueModernWorkflow(request.resource.data) &&
-        (request.resource.data.kind != 'request' || requestLinkValid(request.resource.data)) &&
-        ((request.resource.data.kind == 'route' && routeOwner(request.resource.data)) ||
-         (request.resource.data.kind == 'visit' && visitCreate(request.resource.data)) ||
-         (request.resource.data.kind == 'extra' && extraCreate(request.resource.data)) ||
-         inventoryCreate(request.resource.data) ||
-         (!(request.resource.data.kind in ['extra','visit','route']) && ((admin() && (request.resource.data.kind != 'assignment' || assignable(request.resource.data.assignee,request.resource.data.objectId))) ||
-         (request.resource.data.kind == 'request' && workflowScope(request.resource.data) &&
-          request.resource.data.status == 'Neu'))))));
+      function createWorkflow() {
+        let d = request.resource.data;
+        let m = membership();
+        return m.role in ['admin','lead','member'] &&
+          (d.kind == 'assignment' ?
+            (m.role == 'admin' ?
+              (workflowValid(id) && d.revision == 1 && activeProperty(d.objectId) &&
+                uniqueModernWorkflow(d) && assignable(d.assignee,d.objectId)) :
+              (d.get('previousId','') != '' && workflowSeriesFollowup(id,d,m))) :
+            (workflowValid(id) && (d.kind == 'route' || workflowObject(d)) && d.revision == 1 &&
+              (d.kind != 'visit' || activeProperty(d.objectId)) &&
+              (d.kind != 'request' || requestLinkValid(d)) &&
+              (d.kind == 'route' ? routeOwner(d) :
+                d.kind == 'visit' ? visitCreate(d) :
+                d.kind == 'extra' ? extraCreate(d) :
+                (m.role == 'admin' || inventoryCreate(d) ||
+                  (d.kind == 'request' && workflowScope(d) && d.status == 'Neu')))));
+      }
+      allow create: if verified() && createWorkflow();
       allow update: if verified() && ((resource.data.kind == 'assignment' && !admin()) ? workerAssignmentChange() : (member() && workflowValid(id) &&
         request.resource.data.kind == resource.data.kind &&
         request.resource.data.revision == resource.data.revision + 1 &&
