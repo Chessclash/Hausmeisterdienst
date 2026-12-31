@@ -54,7 +54,7 @@ test('denied workflow capability or failed snapshot never exposes legacy shell; 
  listener.next({metadata:{fromCache:false,hasPendingWrites:false},docs:[]});loading(g);
 });
 test('administrator is not blocked by optional workflow loading',async()=>{
- const f=fixture();await f.signIn('admin');f.deliver('records');assert.equal(f.app.hidden,false);assert.equal(f.app.innerHTML,'LEGACY');assert.equal(f.connected(),true);
+ const f=fixture();await f.signIn('admin');f.deliver('records');assert.equal(f.app.hidden,true);f.deliver('private_contacts');assert.equal(f.app.hidden,false);assert.equal(f.app.innerHTML,'LEGACY');assert.equal(f.connected(),true);
 });
 test('same-account reconnect keeps the current tab; actual logout and new login reset the session',async()=>{
  const f=fixture();await f.signIn();f.deliver('records');f.deliver('workflows');ready(f);assert.equal(f.resets.length,1);
