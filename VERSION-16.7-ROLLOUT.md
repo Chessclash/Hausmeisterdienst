@@ -32,7 +32,8 @@
 
 - 130/130 Node-Tests erfolgreich, darunter bestehende Regressionen und sieben zusätzliche Version-16.7-Tests.
 - Drei vorhandene Playwright-Browser-Suiten versucht, aber nicht gestartet: Chromium-Binärdatei fehlt in der lokalen Umgebung. Kein positives Browserergebnis behauptet.
-- Firebase Emulator nicht installiert. 17 separate Firestore-Berechtigungsprüfungen in tests/firebase-16.7.emulator.cjs vorbereitet, lokal nicht ausgeführt. Die bisherigen Regeltests sind statischer Natur; sie ersetzen den Emulator nicht.
+- GitHub-Prüflauf 1: Node-Tests erfolgreich, Browser-Test meldete einen fehlenden optionalen Cloud-Status-Handler im Testadapter; Abfrage defensiv korrigiert, erneuter Lauf ausstehend. Die nachfolgenden Prüfungen wurden im ersten Lauf übersprungen; Workflow so geändert, dass Firebase unabhängig vom Browserergebnis geprüft wird.
+- Firebase Emulator lokal nicht installiert. 17 separate Firestore-Berechtigungsprüfungen in tests/firebase-16.7.emulator.cjs vorbereitet, lokal nicht ausgeführt. Die bisherigen Regeltests sind statischer Natur; sie ersetzen den Emulator nicht.
 - Keine realen E-Mail-Nachrichten ausgelöst; keine neuen Testeinträge in der Produktivdatenbank.
 
 ## Release-Gates (vor Freigabe)
