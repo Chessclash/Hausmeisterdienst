@@ -71,7 +71,7 @@ test('turnus create paths reserve occurrence IDs and job updates always check ow
  assert.match(create,/ownLegacyJob\(d\) && \(plan \|\|/);
  assert.match(create,/assignedFor\(m, d.payload.objectId\)/);
  assert.match(update,/ownLegacyJob\(old\) && ownLegacyJob\(next\)/);
- assert.match(update,/right\('plan'\) && !isTurnusJob\(old\) && !isTurnusJob\(next\)/);
+ assert.match(update,/plan && !isTurnusJob\(old\) && !isTurnusJob\(next\)/);
 });
 
 test('fast calendar validation agrees with a real Gregorian calendar across century and leap-year boundaries',()=>{

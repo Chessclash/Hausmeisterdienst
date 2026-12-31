@@ -45,6 +45,6 @@ test('only admin can remove whole meter after explicit confirmation and synchron
 test('marker survives sanitize, permissions stay restricted, all new dialog strings have translations',()=>{
  assert.match(app,/m\.isDefinition===true&&m\.readingRemoved===true\?\{readingRemoved:true\}/);
  assert.match(read('cloud.js'),/delete-\|meter-remove-group\$/);assert.match(read('cloud.js'),/meter-read\$\|meter-remove-reading\$/);
- const rules=read('firestore.rules');assert.match(rules,/old\.kind == 'meters' && right\('meters'\) && old\.payload\.objectId == next\.payload\.objectId/);assert.match(rules,/allow delete: if admin\(\)/);
+ const rules=read('firestore.rules');assert.match(rules,/p.objectId == n.objectId &&\s*assignedFor\(m,p.objectId\)/);assert.match(rules,/old\.kind == 'meters' && permissions\.get\('meters', false\) == true/);assert.match(rules,/allow delete: if admin\(\)/);
  const ctx={window:{}};vm.runInNewContext(read('employee-i18n.js'),ctx);for(const label of ['Ablesung löschen','Ablesung löschen?','Ablesung entfernt.','Die Daten haben sich geändert. Bitte erneut öffnen.'])assert.equal(ctx.window.EmployeeText.dictionary[label].length,2);
 });

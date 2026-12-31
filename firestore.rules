@@ -11,10 +11,9 @@ service cloud.firestore {
       return /databases/$(database)/documents/members/$(mail);
     }
     function member() {
-      return verified() && exists(ownMember()) &&
-        get(ownMember()).data.role in ['admin', 'lead', 'member'];
+      return verified() && membership().role in ['admin', 'lead', 'member'];
     }
-    function admin() { return member() && get(ownMember()).data.role == 'admin'; }
+    function admin() { return verified() && membership().role == 'admin'; }
     function operational(kind) { return kind in ['jobs', 'objects', 'materials', 'meters']; }
     function knownKind(kind) { return operational(kind) || kind in ['company', 'employees']; }
     function photoList(p) {
@@ -218,8 +217,7 @@ service cloud.firestore {
         n.get('visitGroup','') is string && n.get('visitGroup','').matches('[A-Za-z0-9_-]{0,100}') &&
         n.diff(p).affectedKeys().hasOnly(['date','visitGroup']);
     }
-    function mayCreate(d) {
-      let m = membership();
+    function mayCreate(d,m) {
       let permissions = m.get('permissions', {});
       let jobs = permissions.get('jobs', false) == true;
       let plan = permissions.get('plan', false) == true;
@@ -230,16 +228,20 @@ service cloud.firestore {
             (jobs && d.payload.get('previousId','') != '' && followup(d)))))) ||
          (d.kind == 'meters' && permissions.get('meters', false) == true));
     }
-    function mayUpdate(old, next) {
-      return scoped(old) && scoped(next) &&
-        ((old.kind == 'jobs' && old.payload.objectId == next.payload.objectId &&
-          ownLegacyJob(old) && ownLegacyJob(next) &&
-          ((right('plan') && !isTurnusJob(old) && !isTurnusJob(next)) ||
-           ((right('jobs') || right('plan')) && ownTurnusMove(old,next)) ||
-           ((right('jobs') || right('plan') || (right('damage') && damage(old))) &&
-            next.payload.diff(old.payload).affectedKeys().hasOnly(
-               ['status','checklist','note','photos','nextId','completedOn','completedBy'])))) ||
-         (old.kind == 'meters' && right('meters') && old.payload.objectId == next.payload.objectId));
+    function mayUpdate(old, next, m) {
+      let p = old.payload;
+      let n = next.payload;
+      let permissions = m.get('permissions', {});
+      let jobs = permissions.get('jobs', false) == true;
+      let plan = permissions.get('plan', false) == true;
+      return old.kind in ['jobs','meters'] && p.objectId == n.objectId &&
+        assignedFor(m,p.objectId) &&
+        ((old.kind == 'meters' && permissions.get('meters', false) == true) ||
+         (old.kind == 'jobs' && ownLegacyJob(old) && ownLegacyJob(next) &&
+          (((jobs || plan || (permissions.get('damage',false) == true && damage(old))) &&
+            n.diff(p).affectedKeys().hasOnly(['status','checklist','note','photos','nextId','completedOn','completedBy'])) ||
+           (plan && !isTurnusJob(old) && !isTurnusJob(next)) ||
+           ((jobs || plan) && ownTurnusMove(old,next)))));
     }
     // Only an untouched, open, own Turnus slot can be returned to the planning pool.
     // Other jobs, object data and documented work retain their existing protections.
@@ -349,14 +351,25 @@ service cloud.firestore {
       // Nonexistent document reads are needed for revision-checked creates.
       allow get: if member() && (admin() || resource == null || scoped(resource.data));
       allow list: if member() && (admin() || scoped(resource.data));
-      allow create: if member() && validRecord(recordId) &&
-        request.resource.data.revision == 1 && activeJob(request.resource.data) && uniqueModernRecord(request.resource.data) &&
-        (admin() ? validAdminAssignment(request.resource.data) : mayCreate(request.resource.data));
-      allow update: if member() && validRecord(recordId) &&
-        request.resource.data.kind == resource.data.kind &&
-        request.resource.data.id == resource.data.id &&
-        request.resource.data.revision == resource.data.revision + 1 &&
-        (admin() ? (request.resource.data.kind != 'jobs' || (request.resource.data.payload.get('assignee','') == resource.data.payload.get('assignee','') && request.resource.data.payload.objectId == resource.data.payload.objectId) || validAdminAssignment(request.resource.data)) : mayUpdate(resource.data, request.resource.data));
+      function createRecord() {
+        let d = request.resource.data;
+        let m = membership();
+        return m.role in ['admin','lead','member'] && validRecordData(d,recordId) &&
+          d.revision == 1 && activeJob(d) && uniqueModernRecord(d) &&
+          (m.role == 'admin' ? validAdminAssignment(d) : mayCreate(d,m));
+      }
+      function updateRecord() {
+        let d = request.resource.data;
+        let old = resource.data;
+        let m = membership();
+        return m.role in ['admin','lead','member'] && validRecordData(d,recordId) &&
+          d.kind == old.kind && d.id == old.id && d.revision == old.revision + 1 &&
+          (m.role == 'admin' ? (d.kind != 'jobs' ||
+           (d.payload.get('assignee','') == old.payload.get('assignee','') && d.payload.objectId == old.payload.objectId) ||
+           validAdminAssignment(d)) : mayUpdate(old,d,m));
+      }
+      allow create: if verified() && createRecord();
+      allow update: if verified() && updateRecord();
       allow delete: if member() && ((admin() && safeAdminJobDelete(resource.data)) || cancelOwnTurnus(resource.data));
     }
     // Capability probe: a denied read means the client keeps the existing app.
