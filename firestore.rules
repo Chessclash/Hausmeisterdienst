@@ -30,15 +30,15 @@ service cloud.firestore {
         s.id is string && s.id.matches('[A-Za-z0-9_-]{1,70}') &&
         s.ordinal is int && s.ordinal >= 1 && s.ordinal <= 999 &&
         s.count is int && (s.count == 0 || (s.count >= s.ordinal && s.count <= 999)) &&
-        (s.end == '' || dateString(s.end)));
+        (s.end == '' || validCalendarDate(s.end)));
     }
     function followsSeries(old,p) {
       let s = old.get('series',{});
       let n = p.get('series',{});
-      return !('series' in old) || (validSeries(p) && ('series' in p) &&
+      return !('series' in old) || (('series' in p) &&
         n.id == s.id && n.ordinal == s.ordinal + 1 && n.count == s.count && n.end == s.end &&
         (s.count == 0 || s.ordinal < s.count) && (s.end == '' || p.date <= s.end) &&
-        dateString(p.date) && p.date > old.date);
+        validCalendarDate(p.date) && p.date > old.date);
     }
     function validPayload(d) {
       let p = d.payload;
@@ -95,15 +95,16 @@ service cloud.firestore {
       let prevId = 'jobs_' + p.previousId;
       let prev = /databases/$(database)/documents/records/$(prevId);
       let before = get(prev).data;
-      let after = getAfter(prev).data;
+      let after = getAfter(prev).data.payload;
+      let b = before.payload;
       return p.previousId is string && p.previousId.matches('[A-Za-z0-9_-]{1,100}') &&
-        before.kind == 'jobs' && before.payload.objectId == p.objectId &&
-        before.payload.status != 'Erledigt' && before.payload.get('nextId','') == '' &&
-        before.payload.repeat in ['Wöchentlich','Monatlich','Jährlich'] &&
-        after.payload.status == 'Erledigt' && after.payload.nextId == d.id &&
-        p.status == 'Offen' && p.repeat == before.payload.repeat &&
-        p.title == before.payload.title && p.categories == before.payload.categories &&
-        p.assignee == before.payload.assignee && followsSeries(before.payload,p);
+        before.kind == 'jobs' && b.objectId == p.objectId &&
+        b.status != 'Erledigt' && b.get('nextId','') == '' &&
+        b.repeat in ['Wöchentlich','Monatlich','Jährlich'] &&
+        after.status == 'Erledigt' && after.nextId == d.id &&
+        p.status == 'Offen' && p.repeat == b.repeat &&
+        p.title == b.title && p.categories == b.categories &&
+        p.assignee == b.assignee && followsSeries(b,p);
     }
     // Calendar dates are UTC midnight, not the device's timezone or an arbitrary string.
     function dateValue(v) {
@@ -295,9 +296,9 @@ service cloud.firestore {
     function activeProperty(id) {
       let objectDoc = 'objects_' + id;
       let path = /databases/$(database)/documents/records/$(objectDoc);
+      let d = getAfter(path).data;
       return id is string && id.matches('[A-Za-z0-9_-]{1,100}') &&
-        existsAfter(path) && getAfter(path).data.kind == 'objects' &&
-        getAfter(path).data.payload.get('archivedAt','') == '';
+        d.kind == 'objects' && d.payload.get('archivedAt','') == '';
     }
     function uniqueModernRecord(d) {
       return d.kind != 'jobs' || !d.id.matches('job_[a-f0-9]{64}') ||
