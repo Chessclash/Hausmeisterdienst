@@ -8,6 +8,10 @@ const dictionary={
  'Reinigungsmittel':['Cleaning products','مواد التنظيف'],'Besen':['Broom','مكنسة'],'Müllschippe':['Dustpan','مجراف الزبل'],'Mülltüten 120 l':['Bin bags 120 L','ميكات الزبل 120 لتر'],'Mülltüten 60 l':['Bin bags 60 L','ميكات الزبل 60 لتر'],'Batterien':['Batteries','بطاريات'],'Akku':['Rechargeable battery','بطارية كتشارجا'],'Rasenmäher':['Lawn mower','ماكينة قطع العشب'],'Max. 4 Fotos':['Max. 4 photos','حتى لـ 4 تصاور'],'Synchronisierung läuft …':['Syncing …','كنزامنو …'],'Mit der Cloud synchronisiert.':['Synced with cloud.','تزامن مع السحابة.'],'Keine Internetverbindung.':['No internet connection.','ما كاينش الإنترنت.'],'Gespeichert':['Saved','تسجل'],'Checkliste':['Checklist','لائحة الخدمة'],'Auftrag':['Job','الخدمة'],'Objekte':['Properties','الأماكن'],'Abmelden':['Sign out','خرج']
 };
 Object.assign(dictionary,{
+ 'Vorgesehenes Absenderkonto':['Intended sender account','حساب الإرسال المقصود'],
+ 'Firmen-E-Mail nicht hinterlegt':['Company email not configured','الإيميل ديال الشركة ما مسجلش'],
+ 'Im E-Mail-Programm unter „Von“ das Firmenkonto auswählen. Die App kann den Absender nicht automatisch festlegen.':['Choose the company account in the From field of your mail app. This app cannot select the sender automatically.','اختار حساب الشركة فخانة المرسل فبرنامج الإيميل. التطبيق ما يقدرش يعين المرسل بوحدو.'],
+ 'Zählerstände werden mit der Verwaltung synchronisiert. Für externe Nachrichten bitte „Melden“ verwenden.':['Meter readings sync with management. Use Report for any external issues.','قراءات العدادات كيتزامنو مع الإدارة. استعمل التبليغ لأي موضوع خارجي.'],
  'Verwaltungskontakt nicht hinterlegt':['Management contact not configured','الإيميل ديال الإدارة ما مسجلش'],
  'Technik / Schadensmeldung':['Technical issue / damage report','مشكل تقني / بلاغ ضرر'],
  'Bitte ein einzelnes Objekt für den E-Mail-Versand auswählen.':['Choose one property for email.','اختار غير عقار واحد للإيميل.'],
