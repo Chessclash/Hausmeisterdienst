@@ -64,7 +64,7 @@ const source=name=>path.join(__dirname,'..',name);
   await page.evaluate(()=>{
    let allowed=true;
    window.__revoke=()=>{allowed=false};
-   window.Cloud={configured:true,canAdmin:()=>false,workflowReady:()=>true,allowed:id=>id==='A'&&allowed,can:()=>true,canAction:()=>true,currentEmail:()=> 'person@example.test',memberName:()=> 'Person',workflowData:()=>[{kind:'request',category:'Schaden',objectId:'A',id:'WF',assignee:'person@example.test',title:'Tür beschädigt',createdOn:'2026-12-29',status:'Neu',note:'Türschloss',photos:[]}],decorate(){},isPending:()=>false,chatBadge:()=>0,inventoryReady:()=>true};
+   window.Cloud={configured:true,role:'lead',canAdmin:()=>false,workflowReady:()=>true,allowed:id=>id==='A'&&allowed,can:()=>true,canAction:()=>true,currentEmail:()=> 'person@example.test',memberName:()=> 'Person',workflowData:()=>[{kind:'request',category:'Schaden',objectId:'A',id:'WF',assignee:'person@example.test',title:'Tür beschädigt',createdOn:'2026-12-29',status:'Neu',note:'Türschloss',photos:[]}],decorate(){},isPending:()=>false,chatBadge:()=>0,inventoryReady:()=>true};
    render();
   });
   await page.locator('.wf-nav').getByText('Objekte',{exact:true}).click();
@@ -77,8 +77,17 @@ const source=name=>path.join(__dirname,'..',name);
   assert.match(await form.locator('[name=body]').inputValue(),/Tür beschädigt/);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.evaluate(()=>{window.lastMail=null});
-  await page.evaluate(()=>__revoke());await page.getByRole('button',{name:'E-Mail öffnen & Logo kopieren',exact:true}).click();
+  await page.evaluate(()=>{window.Cloud.role='member'});await page.getByRole('button',{name:'E-Mail öffnen & Logo kopieren',exact:true}).click();
   assert.equal(await page.locator('#toast').textContent(),'Keine Bearbeitungsfreigabe.');assert.equal(await page.evaluate(()=>window.lastMail),null);
+  await page.getByRole('button',{name:'Schließen',exact:true}).click();
+  await page.evaluate(()=>render());
+  assert.equal(await page.getByRole('button',{name:'E-Mail schreiben'}).count(),0);
+  assert.ok(await page.getByRole('button',{name:'Neue Meldung',exact:true}).isVisible());
+  await page.evaluate(()=>composeEmail('A'));assert.equal(await page.locator('#emailform').isVisible(),false);
+  await page.getByRole('button',{name:'Zählerstände',exact:true}).click();
+  await page.getByRole('button',{name:'PDF herunterladen',exact:true}).click();
+  assert.equal(await page.locator('#meterexportform [name=recipient]').count(),0);
+  assert.equal(await page.locator('[form=meterexportform][value=mail]').count(),0);
   assert.deepEqual(errors,[]);
   console.log('Object email browser tests passed (admin and employee, default/custom signature, templates, scoped records, revoked access, mobile).');
  }finally{await browser.close()}

@@ -2,13 +2,13 @@ const test=require('node:test'),assert=require('node:assert/strict'),vm=require(
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8'),src=read('app.js'),cut=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b));
 const photo='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAQABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDZooor5k9U/9k=';
 const record=(id,objectId,name,serial,value,extra={})=>({id,objectId,name,owner:name,location:'Keller',serial,kind:'Strom',unit:'kWh',value,date:'2026-12-29',period:'2026-12',photos:[],note:'',...extra});
-function fixture({admin=true,shareable=true,logo=true}={}){
+function fixture({admin=true,role=admin?'admin':'lead',shareable=true,logo=true}={}){
  const objects=[{id:'A',name:'Objekt Alpha',address:'Musterweg 1',email:'rechnung@example.test',emailMeters:'kontakt@example.test',contact:'Frau Test'},{id:'B',name:'Objekt Beta',address:'Musterweg 2',email:'fremd@example.test'}];
  const meters=[record('M','A','Alpha Strom','SER-A',123,{photos:[photo]}),record('N','A','Alpha Wasser','SER-N',456,{kind:'Wasser',unit:'m³'}),record('D','A','Alpha Reserve','SER-D',0,{isDefinition:true}),record('B','B','Fremder Zähler','SER-B',987)];
- const state={company:{name:'Musterbetrieb',logo:logo?'data:image/jpeg;base64,/9j/2Q==':''},objects,meters,prefs:{}};
+ const state={company:{name:'Musterbetrieb',email:'buero@example.test',logo:logo?'data:image/jpeg;base64,/9j/2Q==':''},objects,meters,prefs:{}};
  const sent=[],downloads=[],shared=[],notifications=[],copy=[],controls=new Map();
  let permitted=true,mail='test@example.test',ready=true,dialog,form,copyOK=true,copyWait=null,shareError=null;
- const Cloud={configured:true,canAdmin:()=>admin,allowed:id=>permitted&&id==='A',currentEmail:()=>mail,reportReady:()=>ready};
+ const Cloud={configured:true,canAdmin:()=>admin,get role(){return role},allowed:id=>permitted&&id==='A',currentEmail:()=>mail,reportReady:()=>ready};
  const navigator={onLine:true,canShare:data=>shareable&&data.files?.every(f=>f.type==='application/pdf'),share:async data=>{if(shareError)throw shareError;shared.push(data);}};
  const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  function mf(title,body,foot){dialog={title,body,foot};controls.clear();
@@ -23,7 +23,7 @@ function fixture({admin=true,shareable=true,logo=true}={}){
  vm.runInContext(read('meter-pdf.js')+cut('const validMeterMonth=','function meterCell(')+cut('function meterExportAllowed(','function vEscape('),ctx);
  ctx.downloadMeterReport=report=>downloads.push(report);
  const submit=(value='mail')=>form.onsubmit({preventDefault(){},target:form,submitter:{value,disabled:false}});
- return {ctx,meters,objects,state,controls,form:()=>form,dialog:()=>dialog,submit,shared,downloads,sent,notifications,copy,permit:v=>{permitted=v},account:v=>{mail=v},ready:v=>{ready=v},clipboard:v=>{copyOK=v},hold:p=>{copyWait=p},failSharing:e=>{shareError=e}};
+ return {ctx,meters,objects,state,controls,form:()=>form,dialog:()=>dialog,submit,shared,downloads,sent,notifications,copy,permit:v=>{permitted=v},account:v=>{mail=v},ready:v=>{ready=v},clipboard:v=>{copyOK=v},hold:p=>{copyWait=p},failSharing:e=>{shareError=e},setRole:r=>{role=r}};
 }
 const params={object:'A',period:'2026-12',scope:'year',recipient:'kontakt@example.test'};
 const pdfHex=s=>Buffer.from(s,'latin1').toString('hex');
@@ -76,4 +76,20 @@ test('scope is locked and account changes, revoked access, or unsynced data prev
 test('ordinary PDF download works without a logo and does not open a mail draft',async()=>{
  const f=fixture({logo:false});f.ctx.meterExportDialog('A','2026-12',{locked:true});await f.submit('download');
  assert.equal(f.downloads.length,1);assert.equal(f.sent.length,0);assert.equal(f.copy.length,0);
+});
+
+test('member can download PDF but has no mail or share functions; forged mail submit rejected',async()=>{
+ const f=fixture({admin:false,role:'member'});f.ctx.meterExportDialog('A','2026-12',{locked:true});
+ assert.doesNotMatch(f.dialog().foot,/value="mail"/);assert.doesNotMatch(f.dialog().body,/E-Mail-Empfänger/);
+ await f.submit('mail');assert.equal(f.sent.length,0);assert.equal(f.copy.length,0);assert.equal(f.shared.length,0);
+ await f.submit('download');assert.equal(f.downloads.length,1);
+});
+test('lead can use assigned object only, sender hint is explicit, recipient and subject are prefilled; role revocation terminates open dialog',async()=>{
+ const f=fixture({admin:false,role:'lead'});f.ctx.meterExportDialog('A','2026-12',{locked:true});await f.submit();
+ assert.match(f.dialog().body,/Vorgesehenes Absenderkonto[^]*buero@example.test/);
+ f.controls.get('#meterreportopen').onclick();assert.match(f.sent[0],/^mailto:kontakt@example.test/);
+ assert.equal(new URL(f.sent[0]).searchParams.get('subject').includes('Objekt Alpha'),true);
+ assert.equal(new URL(f.sent[0]).searchParams.has('from'),false);
+ f.setRole('member');f.controls.get('#meterreportopen').onclick();f.controls.get('#meterreportshare').onclick();
+ assert.equal(f.sent.length,1);assert.equal(f.shared.length,0);
 });

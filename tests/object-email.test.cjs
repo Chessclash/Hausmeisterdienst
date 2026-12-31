@@ -1,7 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8'),src=read('app.js');
-const slice=src.slice(src.indexOf('function objectRecipient('),src.indexOf('function buildMeterReport('))+src.slice(src.indexOf('function defaultEmailSignature('),src.indexOf('function materialForm('));
-function fixture({admin=true,custom='',configured=true,logo=''}={}){
+const slice=src.slice(src.indexOf('function externalMailAllowed('),src.indexOf('function buildMeterReport('))+src.slice(src.indexOf('function defaultEmailSignature('),src.indexOf('function materialForm('));
+function fixture({admin=true,role=admin?'admin':'lead',custom='',configured=true,logo=''}={}){
  const objects=[{id:'A',name:'Objekt A',address:'Musterweg 1',contact:'Frau Test',email:'rechnung@example.test',emailGeneral:'kontakt@example.test',emailTechnical:'technik@example.test',emailMeters:'zaehler@example.test'},{id:'B',name:'Objekt B',email:'fremd@example.test'}];
  const meters=[{id:'MA',name:'Strom',objectId:'A',date:'2026-12-29',serial:'SER-A',kind:'Strom',value:42,unit:'kWh'},{id:'MB',name:'Fremder Zähler',objectId:'B',date:'2026-12-29',value:99,unit:'kWh'},{id:'MD',name:'Definition',objectId:'A',date:'2026-12-29',isDefinition:true}];
  const jobs=[{id:'JA',title:'Leuchte',objectId:'A',date:'2026-12-29',categories:['Schadensmeldung'],note:'defekt',status:'Offen',priority:'Normal',photos:[]},{id:'JB',title:'Fremder Schaden',objectId:'B',date:'2026-12-29',categories:['Schadensmeldung'],photos:[]}];
@@ -9,7 +9,7 @@ function fixture({admin=true,custom='',configured=true,logo=''}={}){
  const company={logo,name:'Muster Hausservice',street:'Musterweg 1',postal:'12345',city:'Berlin',phone:'030 12345',email:'buero@example.test',website:'https://example.test',...(custom?{emailSignature:custom}:{})};
  const state={company,objects,meters,jobs,prefs:{name:'Lokaler Name'}};
  let permitted=true,mail='person@example.test',dialog,form,confirmReplace=false,clipboardError=false,clipboardWait=null;const copied=[],sent=[],downloads=[],notices=[],pdfs=[],els={};
- const Cloud={configured,canAdmin:()=>admin,allowed:id=>id==='A'&&permitted,currentEmail:()=>mail,workflowData:()=>reports};
+ const Cloud={configured,canAdmin:()=>admin,get role(){return role},allowed:id=>id==='A'&&permitted,currentEmail:()=>mail,workflowData:()=>reports};
  const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  function mf(title,body,foot){dialog={title,body,foot};const elements={type:{value:'general'},record:{value:''}};
   for(const name of ['recipient','subject','body'])elements[name]={value:body.match(new RegExp(name==='body'?'name="body"[^>]*>([^]*?)</textarea>':'name="'+name+'"[^>]*value="([^"]*)"'))?.[1]||''};
@@ -20,7 +20,7 @@ function fixture({admin=true,custom='',configured=true,logo=''}={}){
  const ctx=vm.createContext({window:{Cloud,location:{set href(v){sent.push(v)}}},navigator:{clipboard:{write:async items=>{const blob=await items[0].data['image/png'];if(clipboardWait)await clipboardWait;if(clipboardError)throw Error('denied');copied.push(blob);}}},ClipboardItem:FakeClipboardItem,Image:FakeImage,document:{createElement:()=>({getContext:()=>({drawImage(){}}),toBlob(cb){cb(new Blob(['PNG'],{type:'image/png'}));}})},Cloud,state,TextEncoder,btoa,Blob,uid:()=> 'test-draft',download:(...args)=>downloads.push(args),e,L:s=>s,navIcon:()=>'',btn:(label,action,cl,attrs)=>'<button data-action="'+action+'" '+attrs+'>'+label+'</button>',today:()=> '2026-12-30',meterObjectFilter:'all',meterMonth:'2026-12',meterExportDialog:(...args)=>pdfs.push(args),getObj:id=>objects.find(o=>o.id===id),getJob:id=>jobs.find(j=>j.id===id),jobCats:j=>j.categories||[],dateSort:(a,b)=>a.date.localeCompare(b.date),short:d=>d,meterPeriod:m=>m.date.slice(0,7),meterMonthLabel:p=>p,mf,$:id=>els[id]??(els[id]={}),inp:(label,name,value)=>'<input name="'+name+'" value="'+e(value)+'">',ta:(label,name,value)=>'<textarea name="'+name+'">'+e(value)+'</textarea>',notify:m=>notices.push(m),confirm:()=>confirmReplace,console});
  vm.runInContext(slice,ctx);
 
- return {ctx,state,form:()=>form,dialog:()=>dialog,els,notices,copied,sent,downloads,pdfs,allow:v=>{permitted=v},account:v=>{mail=v},confirm:v=>{confirmReplace=v},denyClipboard:v=>{clipboardError=v},holdClipboard:p=>{clipboardWait=p}};
+ return {ctx,state,form:()=>form,dialog:()=>dialog,els,notices,copied,sent,downloads,pdfs,allow:v=>{permitted=v},account:v=>{mail=v},confirm:v=>{confirmReplace=v},denyClipboard:v=>{clipboardError=v},holdClipboard:p=>{clipboardWait=p},setRole:r=>{role=r}};
 }
 test('automatic shared signature is assembled solely from existing business contact data',()=>{
  const {ctx}=fixture();
@@ -106,4 +106,23 @@ test('all custom business email paths use clipboard logo and mailto, EML is remo
  assert.match(src,/emailInvitation:\(recipient,subject,body\)=>/);
  assert.match(cloud,/adapter\.emailInvitation\?\.\(v,subject,body\)/);
  assert.match(cloud,/sendEmailVerification/);
+});
+
+test('ordinary member has no external email UI or programmatic send; lead is scoped and demotion blocks stale dialog',async()=>{
+ const member=fixture({admin:false,role:'member',logo:'data:image/jpeg;base64,/9j/2Q=='});const c=member.ctx;
+ assert.equal(c.externalMailAllowed(),false);assert.equal(c.objectMailAction(member.state.objects[0]),'');
+ c.composeEmail('A');assert.equal(member.dialog(),undefined);assert.equal(c.mailDamageRecords().length,0);
+ assert.equal(await c.openLogoMail('kontakt@example.test','Test','Text'),false);assert.equal(member.sent.length,0);
+ const lead=fixture({admin:false,role:'lead',logo:'data:image/jpeg;base64,/9j/2Q=='});lead.ctx.composeEmail('A');assert.match(lead.dialog().body,/Vorgesehenes Absenderkonto[^]*buero@example.test/);
+ lead.setRole('member');await lead.form().onsubmit({preventDefault(){}});assert.equal(lead.sent.length,0);
+});
+
+test('actual cloud external-mail gate requires authenticated online admin or team lead',()=>{
+ const cloud=read('cloud.js'),gate=cloud.slice(cloud.indexOf('function canExternalMail('),cloud.indexOf('function canNav('));
+ const c=vm.createContext({configured:true,connected:true,current:{uid:'abc'},role:'member',navigator:{onLine:true}});vm.runInContext(gate,c);
+ assert.equal(c.canExternalMail(),false);
+ for(const role of ['lead','admin']){c.role=role;assert.equal(c.canExternalMail(),true);}
+ for(const key of ['connected','current']){const saved=c[key];c[key]=false;assert.equal(c.canExternalMail(),false);c[key]=saved;}
+ c.navigator.onLine=false;assert.equal(c.canExternalMail(),false);
+ c.configured=false;assert.equal(c.canExternalMail(),true);
 });
