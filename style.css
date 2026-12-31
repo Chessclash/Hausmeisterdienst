@@ -669,3 +669,17 @@ button.wf-object{text-align:start;display:flex;flex-direction:row;align-items:ce
 .wf-form label,.wf-field,.center-tabs button{min-width:0;overflow-wrap:anywhere}
 @media(max-width:480px){.center-tabs button{white-space:normal;min-height:44px}.object-mail-contact{flex-wrap:wrap}.object-mail-btn{min-height:44px}.modalfoot .btn{min-height:44px}.wf-nav small{white-space:normal;overflow-wrap:anywhere}.center-header>.btn{margin-top:8px}}
 @media(prefers-reduced-motion:reduce){.modalbody,.workspace{scroll-behavior:auto!important}}
+
+/* 16.9 – compact, accessible controls and clear keyboard focus. */
+.login-brand169{display:flex;align-items:center;gap:12px;margin:12px 0 18px;font-size:1.05rem}
+.login-brand169 img{width:48px;height:48px;flex:none;border-radius:12px}
+.wf-top-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.wf-top-actions .wf-btn{min-height:44px;padding-inline:12px}
+#global-results169{display:grid;gap:6px;margin-top:12px}
+#global-results169 button{text-align:start;min-height:48px;width:100%;overflow-wrap:anywhere;white-space:normal}
+.intro169{display:grid;gap:12px;padding-inline-start:24px;line-height:1.55}
+button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #27839d;outline-offset:3px}
+.darkmode button:focus-visible,.darkmode input:focus-visible,.darkmode select:focus-visible{outline-color:#80cee5}
+.modalbody .field,.modalbody button{max-width:100%;overflow-wrap:anywhere}
+.modalbody input:read-only:not([type=checkbox]){opacity:.82}
+@media (max-width:600px){.topbar .right{gap:6px;flex-wrap:wrap;justify-content:flex-end}.topbar .right .btn{min-height:44px}.center-list .inline{flex-wrap:wrap}.wf-top-actions .wf-btn{font-size:.875rem;padding-inline:8px}.wf-top .wf-row{min-width:0}.wf-top small{overflow-wrap:anywhere}}

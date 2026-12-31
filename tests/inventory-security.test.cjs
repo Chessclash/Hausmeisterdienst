@@ -26,7 +26,7 @@ test('local client and rule predicate accept inventory and material creation onl
   assert.equal(C.validInventoryCreate(r,0),false);assert.equal(run('check',r),false);
  }
  assert.equal(C.validInventoryCreate(base,1),false);assert.equal(run('check',{...base,objectId:'B'}),false);
- assert.match(rules,/workflowValid\(id\).*workflowObject\(request.resource.data\).*revision == 1/);
+ assert.match(rules,/workflowValid\(id\).*workflowObject\(d\).*revision == 1/);
  assert.match(rules,/d.assignee == '' && d.date == '' && !d.fixed && d.allowedDates.size\(\) == 0/);
 });
 test('linked requests cannot refer to other properties, wrong types or missing IDs; free description stays valid',()=>{
@@ -34,7 +34,7 @@ test('linked requests cannot refer to other properties, wrong types or missing I
  for(const v of [r,{...r,category:'Material',serial:'stock'},{...r,category:'Schaden',serial:''}]){assert.ok(C.validInventoryRequest(v,lookup));assert.equal(run('link',v),true);}
  for(const v of [{...r,serial:'B'},{...r,serial:'stock'},{...r,serial:'unknown'},{...r,serial:'../stock'},{...r,category:'Schaden'}]){assert.equal(C.validInventoryRequest(v,lookup),false);assert.equal(run('link',v),false);}
  const create=rules.slice(rules.indexOf('match /workflows/{id}'),rules.indexOf('allow update:',rules.indexOf('match /workflows/{id}')));
- assert.match(create,/requestLinkValid\(request.resource.data\)/);assert.match(create,/inventoryCreate\(request.resource.data\)/);
+ assert.match(create,/requestLinkValid\(d\)/);assert.match(create,/inventoryCreate\(d\)/);
  const update=rules.slice(rules.indexOf('allow update:',rules.indexOf('match /workflows/{id}')),rules.indexOf('allow delete:',rules.indexOf('match /workflows/{id}')));
  assert.doesNotMatch(update,/inventory(Create|Fields)\(/);assert.match(update,/admin\(\)/);
 });

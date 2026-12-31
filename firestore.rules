@@ -11,10 +11,9 @@ service cloud.firestore {
       return /databases/$(database)/documents/members/$(mail);
     }
     function member() {
-      return verified() && exists(ownMember()) &&
-        get(ownMember()).data.role in ['admin', 'lead', 'member'];
+      return verified() && membership().role in ['admin', 'lead', 'member'];
     }
-    function admin() { return member() && get(ownMember()).data.role == 'admin'; }
+    function admin() { return verified() && membership().role == 'admin'; }
     function operational(kind) { return kind in ['jobs', 'objects', 'materials', 'meters']; }
     function knownKind(kind) { return operational(kind) || kind in ['company', 'employees']; }
     function photoList(p) {
@@ -23,12 +22,32 @@ service cloud.firestore {
         (p.size() < 3 || photo(p[2])) && (p.size() < 4 || photo(p[3]));
     }
     function photo(p) { return p is string && p.size() <= 170000; }
+    function validSeries(p) {
+      let s = p.get('series', {});
+      return !('series' in p) || (s is map &&
+        s.keys().hasOnly(['id','ordinal','end','count','anchor','day']) && s.keys().hasAll(['id','ordinal','end','count']) &&
+        s.id is string && s.id.matches('[A-Za-z0-9_-]{1,70}') &&
+        s.ordinal is int && s.ordinal >= 1 && s.ordinal <= 999 &&
+        s.count is int && (s.count == 0 || (s.count >= s.ordinal && s.count <= 999)) &&
+        (s.end == '' || validCalendarDate(s.end)) &&
+        (!('anchor' in s) || validCalendarDate(s.anchor)) &&
+        (!('day' in s) || (s.day is int && s.day >= 1 && s.day <= 31)));
+    }
+    function followsSeries(old,p) {
+      let s = old.get('series',{});
+      let n = p.get('series',{});
+      return !('series' in old) || (('series' in p) &&
+        n.id == s.id && n.ordinal == s.ordinal + 1 && p.id == 'series_' + s.id + '_' + string(n.ordinal) && n.count == s.count && n.end == s.end &&
+        n.get('day',0) == s.get('day',0) && (!('anchor' in s) || n.get('anchor','') == p.date) &&
+        (s.count == 0 || s.ordinal < s.count) && (s.end == '' || p.date <= s.end) &&
+        validCalendarDate(p.date) && p.date > old.date);
+    }
     function validPayload(d) {
       let p = d.payload;
       return p is map && p.size() <= 30 &&
         ((d.kind == 'company' && p.name is string && p.logo is string && p.logo.size() <= 170000) ||
          (d.kind != 'company' && p.id == d.id &&
-          ((d.kind == 'jobs' && p.title is string && p.date is string && p.status in ['Offen','In Arbeit','Erledigt'] && photoList(p.photos)) ||
+          ((d.kind == 'jobs' && p.title is string && p.date is string && p.status in ['Offen','In Arbeit','Erledigt'] && photoList(p.photos) && validSeries(p)) ||
            (d.kind == 'meters' && p.name is string && p.date is string && (p.value is int || p.value is float) && photoList(p.photos)) ||
            (d.kind in ['objects','materials','employees'] && p.name is string))));
     }
@@ -78,15 +97,16 @@ service cloud.firestore {
       let prevId = 'jobs_' + p.previousId;
       let prev = /databases/$(database)/documents/records/$(prevId);
       let before = get(prev).data;
-      let after = getAfter(prev).data;
+      let after = getAfter(prev).data.payload;
+      let b = before.payload;
       return p.previousId is string && p.previousId.matches('[A-Za-z0-9_-]{1,100}') &&
-        before.kind == 'jobs' && before.payload.objectId == p.objectId &&
-        before.payload.status != 'Erledigt' && before.payload.get('nextId','') == '' &&
-        before.payload.repeat in ['Wöchentlich','Monatlich','Jährlich'] &&
-        after.payload.status == 'Erledigt' && after.payload.nextId == d.id &&
-        p.status == 'Offen' && p.repeat == before.payload.repeat &&
-        p.title == before.payload.title && p.categories == before.payload.categories &&
-        p.assignee == before.payload.assignee;
+        before.kind == 'jobs' && b.objectId == p.objectId &&
+        b.status != 'Erledigt' && b.get('nextId','') == '' &&
+        b.repeat in ['Wöchentlich','Monatlich','Jährlich'] &&
+        after.status == 'Erledigt' && after.nextId == d.id &&
+        p.status == 'Offen' && p.repeat == b.repeat &&
+        p.title == b.title && p.categories == b.categories &&
+        p.assignee == b.assignee && followsSeries(b,p);
     }
     // Calendar dates are UTC midnight, not the device's timezone or an arbitrary string.
     function dateValue(v) {
@@ -200,28 +220,31 @@ service cloud.firestore {
         n.get('visitGroup','') is string && n.get('visitGroup','').matches('[A-Za-z0-9_-]{0,100}') &&
         n.diff(p).affectedKeys().hasOnly(['date','visitGroup']);
     }
-    function mayCreate(d) {
-      let m = membership();
+    function mayCreate(d,m) {
       let permissions = m.get('permissions', {});
       let jobs = permissions.get('jobs', false) == true;
       let plan = permissions.get('plan', false) == true;
       return assignedFor(m, d.payload.objectId) &&
         ((d.kind == 'jobs' && (isTurnusJob(d) ?
           ((jobs || plan) && ownTurnus(d)) :
-          (ownLegacyJob(d) && (plan || (permissions.get('damage', false) == true && damage(d)) ||
-            (jobs && d.payload.get('previousId','') != '' && followup(d)))))) ||
+          (ownLegacyJob(d) && (d.payload.get('previousId','') != '' ?
+            ((jobs || plan) && followup(d)) : (plan || (permissions.get('damage', false) == true && damage(d))))))) ||
          (d.kind == 'meters' && permissions.get('meters', false) == true));
     }
-    function mayUpdate(old, next) {
-      return scoped(old) && scoped(next) &&
-        ((old.kind == 'jobs' && old.payload.objectId == next.payload.objectId &&
-          ownLegacyJob(old) && ownLegacyJob(next) &&
-          ((right('plan') && !isTurnusJob(old) && !isTurnusJob(next)) ||
-           ((right('jobs') || right('plan')) && ownTurnusMove(old,next)) ||
-           ((right('jobs') || right('plan') || (right('damage') && damage(old))) &&
-            next.payload.diff(old.payload).affectedKeys().hasOnly(
-               ['status','checklist','note','photos','nextId','completedOn','completedBy'])))) ||
-         (old.kind == 'meters' && right('meters') && old.payload.objectId == next.payload.objectId));
+    function mayUpdate(old, next, m) {
+      let p = old.payload;
+      let n = next.payload;
+      let permissions = m.get('permissions', {});
+      let jobs = permissions.get('jobs', false) == true;
+      let plan = permissions.get('plan', false) == true;
+      return old.kind in ['jobs','meters'] && p.objectId == n.objectId &&
+        assignedFor(m,p.objectId) &&
+        ((old.kind == 'meters' && permissions.get('meters', false) == true) ||
+         (old.kind == 'jobs' && ownLegacyJob(old) && ownLegacyJob(next) &&
+          (((jobs || plan || (permissions.get('damage',false) == true && damage(old))) &&
+            n.diff(p).affectedKeys().hasOnly(['status','checklist','note','photos','nextId','completedOn','completedBy'])) ||
+           (plan && !isTurnusJob(old) && !isTurnusJob(next)) ||
+           ((jobs || plan) && ownTurnusMove(old,next)))));
     }
     // Only an untouched, open, own Turnus slot can be returned to the planning pool.
     // Other jobs, object data and documented work retain their existing protections.
@@ -273,18 +296,91 @@ service cloud.firestore {
         p.get('nextId','') == '' && p.get('previousId','') == '' &&
         p.get('completedOn','') == '' && p.get('completedBy','') == '');
     }
+    // Release 16.9: archived properties remain readable, but new calendar
+    // appointments cannot target them. getAfter also supports atomic imports.
+    function activeProperty(id) {
+      let objectDoc = 'objects_' + id;
+      let path = /databases/$(database)/documents/records/$(objectDoc);
+      let d = getAfter(path).data;
+      return id is string && id.matches('[A-Za-z0-9_-]{1,100}') &&
+        d.kind == 'objects' && d.payload.get('archivedAt','') == '';
+    }
+    function uniqueModernRecord(d) {
+      return d.kind != 'jobs' || !d.id.matches('job_[a-f0-9]{64}') ||
+        !existsAfter(/databases/$(database)/documents/workflows/$(d.id));
+    }
+    function uniqueModernWorkflow(d) {
+      let recordId = 'jobs_' + d.id;
+      return d.kind != 'assignment' || !d.id.matches('job_[a-f0-9]{64}') ||
+        !existsAfter(/databases/$(database)/documents/records/$(recordId));
+    }
+    function activeJob(d) {
+      return d.kind != 'jobs' || d.payload.get('objectId','') == '' || activeProperty(d.payload.objectId);
+    }
+    function trashPath(d) {
+      return /databases/$(database)/documents/$(d.collection)/$(d.sourceId);
+    }
+    function trashEligible(d) {
+      return (d.collection == 'records' && d.snapshot.kind == 'jobs' && safeAdminJobDelete(d.snapshot)) ||
+        (d.collection == 'workflows' && d.snapshot.kind in ['assignment','visit'] &&
+          d.snapshot.status == 'Offen' && !('series' in d.snapshot) && d.snapshot.note == '' && d.snapshot.photos.size() == 0 &&
+          (d.snapshot.kind != 'visit' || !d.snapshot.fixed));
+    }
+    function ownTrash(d) {
+      return d.deletedBy == request.auth.uid && d.deletedEmail == email() &&
+        ((d.collection == 'records' && cancelOwnTurnus(d.snapshot)) ||
+         (d.collection == 'workflows' && d.snapshot.kind == 'visit' &&
+           workflowScope(d.snapshot) && right('jobs') && d.snapshot.status == 'Offen' &&
+           !d.snapshot.fixed && d.snapshot.note == '' && d.snapshot.photos.size() == 0));
+    }
+    match /recycle_bin/{id} {
+      allow get: if admin() || (member() && ownTrash(resource.data));
+      allow list: if admin();
+      allow create: if member() && (admin() || ownTrash(request.resource.data)) &&
+        request.resource.data.keys().hasOnly(['collection','sourceId','snapshot','deletedBy','deletedEmail','deletedAt']) &&
+        request.resource.data.keys().hasAll(['collection','sourceId','snapshot','deletedBy','deletedEmail','deletedAt']) &&
+        id.matches('[A-Za-z0-9_-]{1,100}') &&
+        request.resource.data.collection in ['records','workflows'] &&
+        request.resource.data.sourceId is string &&
+        request.resource.data.sourceId.matches('[A-Za-z0-9_-]{1,110}') &&
+        request.resource.data.deletedBy == request.auth.uid &&
+        request.resource.data.deletedEmail == email() && request.resource.data.deletedAt == request.time &&
+        trashEligible(request.resource.data) &&
+        exists(trashPath(request.resource.data)) &&
+        get(trashPath(request.resource.data)).data == request.resource.data.snapshot &&
+        !existsAfter(trashPath(request.resource.data));
+      allow update: if false;
+      // Restore only the exact snapshot with new audit metadata. The target's own
+      // creation rules also run (revision, assignment, active object).
+      allow delete: if member() && (admin() || ownTrash(resource.data)) && trashEligible(resource.data) &&
+        !exists(trashPath(resource.data)) && existsAfter(trashPath(resource.data)) &&
+        getAfter(trashPath(resource.data)).data.diff(resource.data.snapshot).affectedKeys()
+          .hasOnly(['revision','updatedBy','updatedEmail','updatedAt']) &&
+        getAfter(trashPath(resource.data)).data.revision == 1;
+    }
     match /records/{recordId} {
       // Nonexistent document reads are needed for revision-checked creates.
       allow get: if member() && (admin() || resource == null || scoped(resource.data));
       allow list: if member() && (admin() || scoped(resource.data));
-      allow create: if member() && validRecord(recordId) &&
-        request.resource.data.revision == 1 &&
-        (admin() ? validAdminAssignment(request.resource.data) : mayCreate(request.resource.data));
-      allow update: if member() && validRecord(recordId) &&
-        request.resource.data.kind == resource.data.kind &&
-        request.resource.data.id == resource.data.id &&
-        request.resource.data.revision == resource.data.revision + 1 &&
-        (admin() ? (request.resource.data.kind != 'jobs' || (request.resource.data.payload.get('assignee','') == resource.data.payload.get('assignee','') && request.resource.data.payload.objectId == resource.data.payload.objectId) || validAdminAssignment(request.resource.data)) : mayUpdate(resource.data, request.resource.data));
+      function createRecord() {
+        let d = request.resource.data;
+        let m = membership();
+        return m.role in ['admin','lead','member'] && validRecordData(d,recordId) &&
+          d.revision == 1 && activeJob(d) && uniqueModernRecord(d) &&
+          (m.role == 'admin' ? validAdminAssignment(d) : mayCreate(d,m));
+      }
+      function updateRecord() {
+        let d = request.resource.data;
+        let old = resource.data;
+        let m = membership();
+        return m.role in ['admin','lead','member'] && validRecordData(d,recordId) &&
+          d.kind == old.kind && d.id == old.id && d.revision == old.revision + 1 &&
+          (m.role == 'admin' ? (d.kind != 'jobs' ||
+           (d.payload.get('assignee','') == old.payload.get('assignee','') && d.payload.objectId == old.payload.objectId) ||
+           validAdminAssignment(d)) : mayUpdate(old,d,m));
+      }
+      allow create: if verified() && createRecord();
+      allow update: if verified() && updateRecord();
       allow delete: if member() && ((admin() && safeAdminJobDelete(resource.data)) || cancelOwnTurnus(resource.data));
     }
     // Capability probe: a denied read means the client keeps the existing app.
@@ -294,6 +390,7 @@ service cloud.firestore {
     match /workflow_meta/cancel_planning { allow get: if member(); }
     match /workflow_meta/inventory { allow get: if member(); }
     match /workflow_meta/object_center { allow get: if member(); }
+    match /workflow_meta/release169 { allow get: if member(); }
     // Admin-only append-only history; event and physical inventory change are atomic.
     function inventoryEvent(id) {
       let d = request.resource.data;
@@ -357,10 +454,73 @@ service cloud.firestore {
     function requestLinkValid(d) {
       return d.serial == '' || (d.serial.matches('[A-Za-z0-9_-]{1,100}') && linkedInventoryRequest(d));
     }
+    // A worker can consume only an existing admin-authorized series window.
+    // The series template and each allowed date are copied from the preceding document.
+    function workflowExtras(d) {
+      let s = d.get('series', {});
+      let site = d.get('site', {});
+      return (!('site' in d) || (d.kind == 'assignment' && site is map &&
+        site.keys().hasOnly(['address','postal','city']) &&
+        site.address is string && site.address.size() > 0 && site.address.size() <= 200 &&
+        site.postal is string && site.postal.size() <= 10 &&
+        site.city is string && site.city.size() > 0 && site.city.size() <= 120)) &&
+        (!('series' in d) || (d.kind == 'assignment' && s is map &&
+          s.keys().hasOnly(['id','ordinal','repeat','slots']) &&
+          s.id is string && s.id.matches('[A-Za-z0-9_-]{1,70}') &&
+          s.ordinal is int && s.ordinal >= 1 && s.slots is list &&
+          s.slots.size() >= s.ordinal && s.slots.size() <= 104 &&
+          s.repeat in ['Wöchentlich','Monatlich','Jährlich'] &&
+          s.slots[s.ordinal-1].days is list &&
+          s.slots[s.ordinal-1].days.size() >= 1 && s.slots[s.ordinal-1].days.size() <= 7)) &&
+        (!('previousId' in d) || ('series' in d && d.previousId.matches('[A-Za-z0-9_-]{1,100}'))) &&
+        (!('nextId' in d) || ('series' in d && (d.nextId == '' || d.nextId.matches('[A-Za-z0-9_-]{1,100}'))));
+    }
+    function workflowSeriesId(s) { return 'wseries_' + s.id + '_' + string(s.ordinal + 1); }
+    function workflowSeriesFollowup(id,d,m) {
+      let path = /databases/$(database)/documents/workflows/$(d.previousId);
+      let old = get(path).data;
+      let after = getAfter(path).data;
+      let s = old.series;
+      return old.kind == 'assignment' && m.role in ['lead','member'] && m.get('permissions',{}).get('jobs',false) == true && old.assignee == email() && assignedFor(m,old.objectId) && activeProperty(old.objectId) &&
+        d.id == id && d.revision == 1 && d.updatedBy == request.auth.uid && d.updatedEmail == email() && d.updatedAt == request.time &&
+        old.status != 'Erledigt' && old.get('nextId','') == '' &&
+        s.ordinal < s.slots.size() && d.id == workflowSeriesId(s) &&
+        after.status == 'Erledigt' && after.nextId == d.id &&
+        d.series.ordinal == s.ordinal + 1 &&
+        d.series.diff(s).affectedKeys().hasOnly(['ordinal']) &&
+        d.allowedDates == s.slots[s.ordinal].days &&
+        d.date == (old.fixed ? d.allowedDates[0] : '') &&
+        d.status == 'Offen' && d.note == '' && d.photos.size() == 0 &&
+        d.get('nextId','') == '' &&
+        d.diff(old).affectedKeys().hasOnly(['id','series','previousId','nextId','allowedDates','date','status','note','photos','revision','updatedBy','updatedEmail','updatedAt']);
+    }
+    function workflowSeriesLink(old, next) {
+      let s = next.get('series',{});
+      let id = next.get('nextId','');
+      let prior = old.get('nextId','');
+      return (!('series' in next) && id == '') ||
+        (id == prior && (old.status == 'Erledigt' || next.status != 'Erledigt' ||
+          prior != '' || s.ordinal == s.slots.size())) ||
+        (old.status != 'Erledigt' && next.status == 'Erledigt' && prior == '' &&
+          s.ordinal < s.slots.size() && id == workflowSeriesId(s) &&
+          existsAfter(/databases/$(database)/documents/workflows/$(id)));
+    }
+    function workerAssignmentUpdate(old,next,m) {
+      return m.role in ['lead','member'] && m.get('permissions',{}).get('jobs',false) == true &&
+        old.assignee == email() && assignedFor(m,old.objectId) &&
+        next.diff(old).affectedKeys().hasOnly(['date','status','note','photos','nextId','revision','updatedBy','updatedEmail','updatedAt']) &&
+        next.revision == old.revision + 1 && next.updatedBy == request.auth.uid && next.updatedEmail == email() && next.updatedAt == request.time &&
+        next.status in ['Offen','In Arbeit','Erledigt'] && next.note is string && next.note.size() <= 5000 && photoList(next.photos) &&
+        ((next.date == '' && !next.fixed && next.status == 'Offen') || (validCalendarDate(next.date) && next.date in next.allowedDates)) &&
+        (next.date == old.date || (!old.fixed && old.status == 'Offen' && next.status == 'Offen')) &&
+        (old.status != 'Erledigt' || old.get('nextId','') == '' || next.status == 'Erledigt') &&
+        workflowSeriesLink(old,next);
+    }
+    function workerSeriesCreate(id) {return workflowSeriesFollowup(id,request.resource.data,membership());}
+    function workerAssignmentChange() {return workerAssignmentUpdate(resource.data,request.resource.data,membership());}
     function workflowValid(id) {
       let d = request.resource.data;
-      return d.keys().hasOnly(['id','kind','objectId','assignee','title','note','status','date','allowedDates','fixed','category','qty','unit','serial','urgent','photos','createdOn','revision','updatedBy','updatedEmail','updatedAt']) &&
-        d.keys().hasAll(['id','kind','objectId','assignee','title','note','status','date','allowedDates','fixed','category','qty','unit','serial','urgent','photos','createdOn','revision','updatedBy','updatedEmail','updatedAt']) &&
+      return d.keys().hasOnly(['id','kind','objectId','assignee','title','note','status','date','allowedDates','fixed','category','qty','unit','serial','urgent','photos','createdOn','revision','updatedBy','updatedEmail','updatedAt','site','series','previousId','nextId']) && workflowExtras(d) &&
         d.id == id && id.matches('[A-Za-z0-9_-]{1,100}') &&
         d.kind in ['assignment','request','device','extra','visit','route'] &&
         d.objectId is string && ((d.kind == 'route' && d.objectId == '') || (d.kind != 'route' && d.objectId.matches('[A-Za-z0-9_-]{1,100}'))) &&
@@ -368,14 +528,14 @@ service cloud.firestore {
         d.note is string && d.note.size() <= 5000 && d.assignee is string &&
         d.category is string && d.category.size() <= 100 && d.qty is string && d.qty.size() <= 80 &&
         d.unit is string && d.unit.size() <= 80 && d.serial is string && d.serial.size() <= 120 &&
-        d.urgent is bool && d.fixed is bool && photoList(d.photos) && dateString(d.createdOn) &&
+        d.urgent is bool && d.fixed is bool && photoList(d.photos) && validCalendarDate(d.createdOn) &&
         d.allowedDates is list && d.allowedDates.size() <= 7 && d.date is string &&
         d.revision is int && d.revision > 0 && d.updatedBy == request.auth.uid &&
         d.updatedEmail == email() && d.updatedAt == request.time &&
         ((d.kind == 'assignment' && d.assignee.size() > 0 && d.allowedDates.size() > 0 &&
           d.status in ['Offen','In Arbeit','Erledigt'] &&
           ((d.date == '' && !d.fixed && d.status == 'Offen') ||
-           (dateString(d.date) && d.date in d.allowedDates))) ||
+           (validCalendarDate(d.date) && d.date in d.allowedDates))) ||
          (d.kind == 'request' && d.category in ['Material','Gerät','Schaden'] &&
           d.status in ['Neu','Bestellt','Erledigt'] && d.date == '' && !d.fixed && d.allowedDates.size() == 0) ||
          (d.kind == 'device' && d.status in ['Einsatzbereit','Defekt','Wartung'] &&
@@ -454,28 +614,34 @@ service cloud.firestore {
     match /workflows/{id} {
       allow get: if member() && (admin() || resource == null || workflowScope(resource.data));
       allow list: if member() && (admin() || workflowScope(resource.data));
-      allow create: if member() && workflowValid(id) && (request.resource.data.kind == 'route' || workflowObject(request.resource.data)) && request.resource.data.revision == 1 &&
-        (request.resource.data.kind != 'request' || requestLinkValid(request.resource.data)) &&
-        ((request.resource.data.kind == 'route' && routeOwner(request.resource.data)) ||
-         (request.resource.data.kind == 'visit' && visitCreate(request.resource.data)) ||
-         (request.resource.data.kind == 'extra' && extraCreate(request.resource.data)) ||
-         inventoryCreate(request.resource.data) ||
-         (!(request.resource.data.kind in ['extra','visit','route']) && ((admin() && (request.resource.data.kind != 'assignment' || assignable(request.resource.data.assignee,request.resource.data.objectId))) ||
-         (request.resource.data.kind == 'request' && workflowScope(request.resource.data) &&
-          request.resource.data.status == 'Neu'))));
-      allow update: if member() && workflowValid(id) &&
+      function createWorkflow() {
+        let d = request.resource.data;
+        let m = membership();
+        return m.role in ['admin','lead','member'] &&
+          (d.kind == 'assignment' ?
+            (m.role == 'admin' ?
+              (workflowValid(id) && d.revision == 1 && activeProperty(d.objectId) &&
+                uniqueModernWorkflow(d) && assignable(d.assignee,d.objectId)) :
+              (d.get('previousId','') != '' && workflowSeriesFollowup(id,d,m))) :
+            (workflowValid(id) && (d.kind == 'route' || workflowObject(d)) && d.revision == 1 &&
+              (d.kind != 'visit' || activeProperty(d.objectId)) &&
+              (d.kind != 'request' || requestLinkValid(d)) &&
+              (d.kind == 'route' ? routeOwner(d) :
+                d.kind == 'visit' ? visitCreate(d) :
+                d.kind == 'extra' ? extraCreate(d) :
+                (m.role == 'admin' || inventoryCreate(d) ||
+                  (d.kind == 'request' && workflowScope(d) && d.status == 'Neu')))));
+      }
+      allow create: if verified() && createWorkflow();
+      allow update: if verified() && ((resource.data.kind == 'assignment' && !admin()) ? workerAssignmentChange() : (member() && workflowValid(id) &&
         request.resource.data.kind == resource.data.kind &&
         request.resource.data.revision == resource.data.revision + 1 &&
         ((resource.data.kind == 'route' && routeUpdate(resource.data, request.resource.data)) ||
          (resource.data.kind == 'visit' && visitUpdate(resource.data, request.resource.data)) ||
          (resource.data.kind == 'extra' && extraUpdate(resource.data, request.resource.data)) ||
-         (!(resource.data.kind in ['extra','visit','route']) && ((admin() && (request.resource.data.kind != 'assignment' || assignable(request.resource.data.assignee,request.resource.data.objectId))) ||
-         (resource.data.kind == 'assignment' && right('jobs') && workflowScope(resource.data) &&
-          workflowScope(request.resource.data) &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['date','status','note','photos','revision','updatedBy','updatedEmail','updatedAt']) &&
-          (request.resource.data.date == resource.data.date ||
-           (!resource.data.fixed && resource.data.status == 'Offen' && request.resource.data.status == 'Offen'))))));
-      allow delete: if (admin() && resource.data.kind != 'extra' && (!(resource.data.kind in ['assignment','visit']) || (resource.data.status == 'Offen' && resource.data.note == '' && resource.data.photos.size() == 0))) ||
+         (!(resource.data.kind in ['extra','visit','route']) && admin() &&
+           (request.resource.data.kind != 'assignment' || assignable(request.resource.data.assignee,request.resource.data.objectId))))));
+      allow delete: if (admin() && resource.data.kind != 'extra' && (!(resource.data.kind in ['assignment','visit']) || (resource.data.status == 'Offen' && !('series' in resource.data) && resource.data.note == '' && resource.data.photos.size() == 0))) ||
         (member() && resource.data.kind == 'visit' && workflowScope(resource.data) &&
          right('jobs') && resource.data.status == 'Offen' && resource.data.fixed == false &&
          resource.data.note == '' && resource.data.photos.size() == 0);
