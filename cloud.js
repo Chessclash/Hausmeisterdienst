@@ -350,21 +350,33 @@ async function workflowSave(data,expected=0){
  const route=data.kind==='route';
  if(!validId(data.id)||(route?data.objectId!==''||data.assignee!==email(current.email)||!can('jobs')&&!can('plan'):!allowed(data.objectId)))throw Error('Objekt nicht freigegeben.');
  const g=generation,sc=scopeStamp,mail=email(current.email),uid=current.uid;
+ const baseline=workflowRows.get(data.id);
+ // A completion and its next pre-authorized series occurrence form one atomic operation.
+ // Preserve the original baseline for conflict recovery.
+ let successor=null;
+ if(baseline&&baseline.status!=='Erledigt'&&data.status==='Erledigt'&&root.Release169){
+  successor=root.Release169.workflowNext(data);
+  if(successor)data={...data,nextId:successor.id};
+ }
  workflowPending=true;
  try{
-  if(role!=='admin'&&offlineEnabled&&queueReady){if(!navigator.onLine&&!offlineActive())throw Error('Offline');const old=workflowRows.get(data.id);if((old?.revision||0)!==expected)throw Error('offlineConflict');const item=O.item('workflows',data.id,old,data);setBusy(true);await append([item]);if(g!==generation||sc!==scopeStamp)throw Error('offlineAccess');workflowRows.set(data.id,{...data,revision:expected+1,updatedBy:uid,updatedEmail:mail});adapter.refresh();return 'queued';}
+  if(role!=='admin'&&offlineEnabled&&queueReady){if(!navigator.onLine&&!offlineActive())throw Error('Offline');const old=workflowRows.get(data.id);if((old?.revision||0)!==expected)throw Error('offlineConflict');const items=[O.item('workflows',data.id,old,data)];if(successor){if(workflowRows.has(successor.id))throw Error('offlineConflict');items.push(O.item('workflows',successor.id,null,successor));}setBusy(true);await append(items);if(g!==generation||sc!==scopeStamp)throw Error('offlineAccess');workflowRows.set(data.id,{...data,revision:expected+1,updatedBy:uid,updatedEmail:mail});if(successor)workflowRows.set(successor.id,{...successor,revision:1,updatedBy:uid,updatedEmail:mail});adapter.refresh();return 'queued';}
   if(!navigator.onLine)throw Error('Offline');
   const ref=F.doc(db,'workflows',data.id);let acceptedRevision=expected+1;
   await F.runTransaction(db,async tx=>{
    const snap=await tx.get(ref),old=snap.exists()?snap.data():null;
    if(!old&&role==='admin'&&data.kind==='assignment'&&/^job_[a-f0-9]{64}$/.test(data.id)&&(await tx.get(F.doc(db,'records','jobs_'+data.id))).exists())throw Error('Dieser Auftrag ist bereits als Einzelauftrag vorhanden.');
    if((old?.revision||0)!==expected){if(old&&old.updatedBy===uid&&old.updatedEmail===mail&&stable(workflowPlain(old))===stable(data)){acceptedRevision=old.revision;return;}throw Error('Dieser Eintrag wurde inzwischen geändert. Bitte erneut öffnen.');}
+   const nextRef=successor&&F.doc(db,'workflows',successor.id);
+   if(nextRef&&(await tx.get(nextRef)).exists())throw Error('Serientermin existiert bereits. Bitte neu laden.');
    tx.set(ref,{...data,revision:expected+1,updatedBy:uid,updatedEmail:mail,updatedAt:F.serverTimestamp()});
+   if(nextRef)tx.set(nextRef,{...successor,revision:1,updatedBy:uid,updatedEmail:mail,updatedAt:F.serverTimestamp()});
   });
   if(g!==generation||sc!==scopeStamp)throw Error('Sitzung geändert – bitte aktualisieren.');
   const saved=workflowRows.get(data.id);if(!saved||saved.revision<acceptedRevision){workflowRows.set(data.id,{...data,revision:acceptedRevision,updatedBy:uid,updatedEmail:mail});}
+  if(successor&&!workflowRows.has(successor.id))workflowRows.set(successor.id,{...successor,revision:1,updatedBy:uid,updatedEmail:mail});
   adapter.notify(tr('Mit der Cloud synchronisiert.','Synced with cloud.','تزامن مع السحابة.'));
- }catch(err){if(g===generation&&sc===scopeStamp&&connected){const old=workflowRows.get(data.id);const id=await retainDraft([{collection:'workflows',id:data.id,before:old?workflowPlain(old):null,target:data}],errorText(err));if(!id)adapter.notify(tr('Gerätesicherung fehlgeschlagen. Eingaben bleiben im Formular.','Device backup failed. Keep the form open.','الحفظ فالجهاز ما نجحش. خلي الاستمارة محلولة.'));}throw err;
+ }catch(err){if(g===generation&&sc===scopeStamp&&connected){const items=[{collection:'workflows',id:data.id,before:baseline?workflowPlain(baseline):null,target:data}];if(successor)items.push({collection:'workflows',id:successor.id,before:null,target:successor});const id=await retainDraft(items,errorText(err));if(!id)adapter.notify(tr('Gerätesicherung fehlgeschlagen. Eingaben bleiben im Formular.','Device backup failed. Keep the form open.','الحفظ فالجهاز ما نجحش. خلي الاستمارة محلولة.'));}throw err;
  }finally{if(g===generation&&sc===scopeStamp){workflowPending=false;if(pending)setBusy(false);scheduleDrain();}}
 }
 
@@ -382,7 +394,7 @@ function canCancelPlanning(collection,record){
  if(!record)return false;
  const a=role==='admin',mail=email(current?.email);
  if(collection==='records')return record.kind==='jobs'&&(a?untouchedCalendarJob(record.payload):untouchedTurnus(record.payload)&&cancellationReady&&allowed(record.payload.objectId)&&record.payload.assignee===mail&&(can('jobs')||can('plan')));
- return collection==='workflows'&&((a&&record.kind==='assignment'&&record.status==='Offen'&&!record.photos?.length&&!record.note)||untouchedVisit(record))&&(a||(cancellationReady&&allowed(record.objectId)&&record.assignee===mail&&can('jobs')));
+ return collection==='workflows'&&((a&&record.kind==='assignment'&&!record.series&&record.status==='Offen'&&!record.photos?.length&&!record.note)||untouchedVisit(record))&&(a||(cancellationReady&&allowed(record.objectId)&&record.assignee===mail&&can('jobs')));
 }
 async function openTrash(){if(role!=='admin'||!connected||!trashReady)return adapter.notify('Papierkorb noch nicht freigeschaltet.');const g=generation;try{const snap=await F.getDocsFromServer(F.query(F.collection(db,'recycle_bin'),F.orderBy('deletedAt','desc'),F.limit(100)));if(g!==generation||role!=='admin')return;adapter.modal('Papierkorb','<p>Entfernte offene Einsätze. Dokumentierte Leistungen werden nicht gelöscht.</p>'+snap.docs.map(doc=>{const d=doc.data();return '<div class="conflict-field"><strong>'+esc(d.snapshot?.payload?.title||d.snapshot?.title||d.sourceId)+'</strong><p>'+esc(d.deletedEmail+' · '+(d.deletedAt?.toDate?.().toLocaleString()||''))+'</p><button class="btn small" data-trash-restore="'+esc(doc.id)+'">Wiederherstellen</button></div>';}).join('')+(snap.empty?'<p>Papierkorb ist leer.</p>':''));by('modal').querySelectorAll('[data-trash-restore]').forEach(b=>b.onclick=async()=>{if(!confirm('Einsatz wiederherstellen? Objekt und Mitarbeiterfreigabe werden erneut geprüft.'))return;try{await restoreTrash(b.dataset.trashRestore);adapter.notify('Einsatz wiederhergestellt.');openTrash();}catch(e){adapter.notify(errorText(e),5000);}});}catch(e){adapter.notify(errorText(e));}}
 async function undoRemoval(){if(!lastTrashIds.length||!confirm('Zuletzt entfernte Einsätze wiederherstellen?'))return;try{await restoreTrash(lastTrashIds);lastTrashIds=[];decorate();adapter.notify('Entfernen rückgängig gemacht.');}catch(e){adapter.notify(errorText(e),5000);}}

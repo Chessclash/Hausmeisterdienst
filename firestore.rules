@@ -35,7 +35,7 @@ service cloud.firestore {
       let s = old.get('series',{});
       let n = p.get('series',{});
       return !('series' in old) || (('series' in p) &&
-        n.id == s.id && n.ordinal == s.ordinal + 1 && n.count == s.count && n.end == s.end &&
+        n.id == s.id && n.ordinal == s.ordinal + 1 && p.id == 'series_' + s.id + '_' + string(n.ordinal) && n.count == s.count && n.end == s.end &&
         (s.count == 0 || s.ordinal < s.count) && (s.end == '' || p.date <= s.end) &&
         validCalendarDate(p.date) && p.date > old.date);
     }
@@ -224,8 +224,8 @@ service cloud.firestore {
       return assignedFor(m, d.payload.objectId) &&
         ((d.kind == 'jobs' && (isTurnusJob(d) ?
           ((jobs || plan) && ownTurnus(d)) :
-          (ownLegacyJob(d) && (plan || (permissions.get('damage', false) == true && damage(d)) ||
-            (jobs && d.payload.get('previousId','') != '' && followup(d)))))) ||
+          (ownLegacyJob(d) && (d.payload.get('previousId','') != '' ?
+            ((jobs || plan) && followup(d)) : (plan || (permissions.get('damage', false) == true && damage(d))))))) ||
          (d.kind == 'meters' && permissions.get('meters', false) == true));
     }
     function mayUpdate(old, next, m) {
@@ -320,7 +320,7 @@ service cloud.firestore {
     function trashEligible(d) {
       return (d.collection == 'records' && d.snapshot.kind == 'jobs' && safeAdminJobDelete(d.snapshot)) ||
         (d.collection == 'workflows' && d.snapshot.kind in ['assignment','visit'] &&
-          d.snapshot.status == 'Offen' && d.snapshot.note == '' && d.snapshot.photos.size() == 0 &&
+          d.snapshot.status == 'Offen' && !('series' in d.snapshot) && d.snapshot.note == '' && d.snapshot.photos.size() == 0 &&
           (d.snapshot.kind != 'visit' || !d.snapshot.fixed));
     }
     match /recycle_bin/{id} {
@@ -443,9 +443,59 @@ service cloud.firestore {
     function requestLinkValid(d) {
       return d.serial == '' || (d.serial.matches('[A-Za-z0-9_-]{1,100}') && linkedInventoryRequest(d));
     }
+    // A worker can consume only an existing admin-authorized series window.
+    // The series template and each allowed date are copied from the preceding document.
+    function workflowExtras(d) {
+      let s = d.get('series', {});
+      let site = d.get('site', {});
+      return (!('site' in d) || (d.kind == 'assignment' && site is map &&
+        site.keys().hasOnly(['address','postal','city']) &&
+        site.address is string && site.address.size() > 0 && site.address.size() <= 200 &&
+        site.postal is string && site.postal.size() <= 10 &&
+        site.city is string && site.city.size() > 0 && site.city.size() <= 120)) &&
+        (!('series' in d) || (d.kind == 'assignment' && s is map &&
+          s.keys().hasOnly(['id','ordinal','repeat','slots']) &&
+          s.id is string && s.id.matches('[A-Za-z0-9_-]{1,70}') &&
+          s.ordinal is int && s.ordinal >= 1 && s.slots is list &&
+          s.slots.size() >= s.ordinal && s.slots.size() <= 104 &&
+          s.repeat in ['Wöchentlich','Monatlich','Jährlich'] &&
+          s.slots[s.ordinal-1].days is list &&
+          s.slots[s.ordinal-1].days.size() >= 1 && s.slots[s.ordinal-1].days.size() <= 7)) &&
+        (!('previousId' in d) || ('series' in d && d.previousId.matches('[A-Za-z0-9_-]{1,100}'))) &&
+        (!('nextId' in d) || ('series' in d && (d.nextId == '' || d.nextId.matches('[A-Za-z0-9_-]{1,100}'))));
+    }
+    function workflowSeriesId(s) { return 'wseries_' + s.id + '_' + string(s.ordinal + 1); }
+    function workflowSeriesFollowup(d) {
+      let path = /databases/$(database)/documents/workflows/$(d.previousId);
+      let old = get(path).data;
+      let after = getAfter(path).data;
+      let s = old.series;
+      return old.kind == 'assignment' && old.assignee == email() && assigned(old.objectId) &&
+        old.status != 'Erledigt' && old.get('nextId','') == '' &&
+        s.ordinal < s.slots.size() && d.id == workflowSeriesId(s) &&
+        after.status == 'Erledigt' && after.nextId == d.id &&
+        d.series.ordinal == s.ordinal + 1 &&
+        d.series.diff(s).affectedKeys().hasOnly(['ordinal']) &&
+        d.allowedDates == s.slots[s.ordinal].days &&
+        d.date == (old.fixed ? d.allowedDates[0] : '') &&
+        d.status == 'Offen' && d.note == '' && d.photos.size() == 0 &&
+        d.get('nextId','') == '' &&
+        d.diff(old).affectedKeys().hasOnly(['id','series','previousId','nextId','allowedDates','date','status','note','photos','revision','updatedBy','updatedEmail','updatedAt']);
+    }
+    function workflowSeriesLink(old, next) {
+      let s = next.get('series',{});
+      let id = next.get('nextId','');
+      let prior = old.get('nextId','');
+      return (!('series' in next) && id == '') ||
+        (id == prior && (old.status == 'Erledigt' || next.status != 'Erledigt' ||
+          prior != '' || s.ordinal == s.slots.size())) ||
+        (old.status != 'Erledigt' && next.status == 'Erledigt' && prior == '' &&
+          s.ordinal < s.slots.size() && id == workflowSeriesId(s) &&
+          existsAfter(/databases/$(database)/documents/workflows/$(id)));
+    }
     function workflowValid(id) {
       let d = request.resource.data;
-      return d.keys().hasOnly(['id','kind','objectId','assignee','title','note','status','date','allowedDates','fixed','category','qty','unit','serial','urgent','photos','createdOn','revision','updatedBy','updatedEmail','updatedAt']) &&
+      return d.keys().hasOnly(['id','kind','objectId','assignee','title','note','status','date','allowedDates','fixed','category','qty','unit','serial','urgent','photos','createdOn','revision','updatedBy','updatedEmail','updatedAt','site','series','previousId','nextId']) && workflowExtras(d) &&
         d.keys().hasAll(['id','kind','objectId','assignee','title','note','status','date','allowedDates','fixed','category','qty','unit','serial','urgent','photos','createdOn','revision','updatedBy','updatedEmail','updatedAt']) &&
         d.id == id && id.matches('[A-Za-z0-9_-]{1,100}') &&
         d.kind in ['assignment','request','device','extra','visit','route'] &&
@@ -547,6 +597,7 @@ service cloud.firestore {
          (request.resource.data.kind == 'visit' && visitCreate(request.resource.data)) ||
          (request.resource.data.kind == 'extra' && extraCreate(request.resource.data)) ||
          inventoryCreate(request.resource.data) ||
+         (request.resource.data.kind == 'assignment' && 'series' in request.resource.data && request.resource.data.get('previousId','') != '' && right('jobs') && workflowSeriesFollowup(request.resource.data)) ||
          (!(request.resource.data.kind in ['extra','visit','route']) && ((admin() && (request.resource.data.kind != 'assignment' || assignable(request.resource.data.assignee,request.resource.data.objectId))) ||
          (request.resource.data.kind == 'request' && workflowScope(request.resource.data) &&
           request.resource.data.status == 'Neu'))));
@@ -559,10 +610,10 @@ service cloud.firestore {
          (!(resource.data.kind in ['extra','visit','route']) && ((admin() && (request.resource.data.kind != 'assignment' || assignable(request.resource.data.assignee,request.resource.data.objectId))) ||
          (resource.data.kind == 'assignment' && right('jobs') && workflowScope(resource.data) &&
           workflowScope(request.resource.data) &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['date','status','note','photos','revision','updatedBy','updatedEmail','updatedAt']) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['date','status','note','photos','nextId','revision','updatedBy','updatedEmail','updatedAt']) && workflowSeriesLink(resource.data,request.resource.data) &&
           (request.resource.data.date == resource.data.date ||
            (!resource.data.fixed && resource.data.status == 'Offen' && request.resource.data.status == 'Offen'))))));
-      allow delete: if (admin() && resource.data.kind != 'extra' && (!(resource.data.kind in ['assignment','visit']) || (resource.data.status == 'Offen' && resource.data.note == '' && resource.data.photos.size() == 0))) ||
+      allow delete: if (admin() && resource.data.kind != 'extra' && (!(resource.data.kind in ['assignment','visit']) || (resource.data.status == 'Offen' && !('series' in resource.data) && resource.data.note == '' && resource.data.photos.size() == 0))) ||
         (member() && resource.data.kind == 'visit' && workflowScope(resource.data) &&
          right('jobs') && resource.data.status == 'Offen' && resource.data.fixed == false &&
          resource.data.note == '' && resource.data.photos.size() == 0);

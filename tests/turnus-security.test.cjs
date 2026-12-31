@@ -68,7 +68,7 @@ test('legacy write ownership is based on verified email rather than name',()=>{
 test('turnus create paths reserve occurrence IDs and job updates always check ownership',()=>{
  const create=extract('mayCreate'),update=extract('mayUpdate');
  assert.match(create,/isTurnusJob\(d\) \?\s*\(\(jobs \|\| plan\) && ownTurnus\(d\)\)/);
- assert.match(create,/ownLegacyJob\(d\) && \(plan \|\|/);
+ assert.match(create,/ownLegacyJob\(d\) .*previousId/);assert.match(create,/followup\(d\)/);
  assert.match(create,/assignedFor\(m, d.payload.objectId\)/);
  assert.match(update,/ownLegacyJob\(old\) && ownLegacyJob\(next\)/);
  assert.match(update,/plan && !isTurnusJob\(old\) && !isTurnusJob\(next\)/);

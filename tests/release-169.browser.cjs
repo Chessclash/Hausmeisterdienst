@@ -28,6 +28,22 @@ const source=name=>path.join(__dirname,'..',name);
   await p.locator('#global-search169').fill('alpha');assert.equal(await p.locator('[data-result]').count(),2);
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await p.locator('#modal [data-action=close-modal]').first().click();
+  // The actual admin form offers series controls for fixed and flexible assignments,
+  // and alternate address fields remain usable for both.
+  await p.setViewportSize({width:1250,height:900});
+  await p.evaluate(()=>{window.savedWorkflow=[];Object.assign(window.Cloud,{role:'admin',canAdmin:()=>true,allowed:()=>true,workflowMembers:async()=>[{email:'person@example.test',name:'Person',objects:['A','B'],role:'member'}],workflowData:()=>window.savedWorkflow,workflowSave:async d=>{window.savedWorkflow.push({...d,revision:1});},canCancelPlanning:()=>false});render();Workflow.adminNew('2027-01-02','A');});
+  await p.locator('#wf-form [name=title]').fill('Serienauftrag');
+  await p.locator('#wf-form [name=assignee]').selectOption('person@example.test');
+  await p.locator('#wf-form [name=mode]').selectOption('fixed');
+  await p.locator('#wf-form [name=repeat]').selectOption('Wöchentlich');
+  await p.locator('#wf-form [name=seriesCount]').fill('3');
+  await p.locator('#wf-form [name=alternate]').check();
+  await p.locator('#wf-form [name=address]').fill('Testweg 4');
+  await p.locator('#wf-form [name=city]').fill('Berlin');
+  await p.getByRole('button',{name:'Speichern',exact:true}).click();
+  await p.waitForFunction(()=>window.savedWorkflow.length===1);
+  assert.equal(await p.evaluate(()=>window.savedWorkflow[0].series.slots.length),3);
+  assert.equal(await p.evaluate(()=>window.savedWorkflow[0].site.address),'Testweg 4');
   assert.deepEqual(errors,[]);
   console.log('16.9 isolated browser tests: archive/reactivate, history preserved, admin search, employee scope, mobile.');
  }finally{await b.close()}

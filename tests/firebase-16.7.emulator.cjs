@@ -90,6 +90,24 @@ const {doc,setDoc,getDoc,getDocs,collection,query,where,deleteDoc,serverTimestam
  }
  await assertFails(nextSeries(3));
  await assertSucceeds(nextSeries(2));
+ // New planned series: a worker may only consume the exact next authorized window.
+ const wfSeries={...assignment('planned_series'),title:'Serienauftrag',site:{address:'Einsatzweg 2',postal:'12345',city:'Berlin'},series:{id:'planned_series',ordinal:1,repeat:'Wöchentlich',slots:[{days:['2027-01-02']},{days:['2027-01-09']}]}};
+ await assertSucceeds(setDoc(doc(a,'workflows','planned_series'),wfSeries));
+ const workerMeta={revision:2,updatedBy:'worker-uid',updatedEmail:email,updatedAt:serverTimestamp()};
+ const wfDone={...wfSeries,status:'Erledigt',nextId:'wseries_planned_series_2',...workerMeta};
+ const wfNext={...wfSeries,id:'wseries_planned_series_2',previousId:'planned_series',nextId:'',date:'2027-01-09',allowedDates:['2027-01-09'],series:{...wfSeries.series,ordinal:2},...workerMeta,revision:1};
+ await assertFails(setDoc(doc(w,'workflows','planned_series'),wfDone));
+ await assertFails(setDoc(doc(w,'workflows','wseries_planned_series_2'),wfNext));
+ await assertFails(setDoc(doc(w,'workflows','planned_series'),{...wfSeries,site:{...wfSeries.site,address:'Falsch'},...workerMeta}));
+ const finishSeries=next=>{const batch=writeBatch(w);batch.set(doc(w,'workflows','planned_series'),wfDone);batch.set(doc(w,'workflows','wseries_planned_series_2'),next);return batch.commit();};
+ await assertFails(finishSeries({...wfNext,date:'2027-01-10',allowedDates:['2027-01-10']}));
+ await assertFails(finishSeries({...wfNext,objectId:'B'}));
+ await assertFails(finishSeries({...wfNext,site:{...wfNext.site,address:'Falsch'}}));
+ await assertSucceeds(finishSeries(wfNext));
+ await assertFails(deleteDoc(doc(a,'workflows','wseries_planned_series_2')));
+ await assertSucceeds(setDoc(doc(w,'workflows','wseries_planned_series_2'),{...wfNext,status:'Erledigt',...workerMeta}));
+ assert.equal((await getDoc(doc(a,'workflows','wseries_planned_series_2'))).data().date,'2027-01-09');
+ console.log('9 planned-series and alternate-site authorization assertions passed.');
  console.log('10 additional group recovery, uniqueness and series assertions passed.');
  
  await env.withSecurityRulesDisabled(async c=>setDoc(doc(c.firestore(),'members',email),member([])));

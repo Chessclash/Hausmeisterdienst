@@ -33,3 +33,24 @@ test('admin trash uses atomic snapshot/delete and rules prohibit worker access',
  const rules=fs.readFileSync('firestore.rules','utf8'),cloud=fs.readFileSync('cloud.js','utf8');
  assert.match(rules,/match \/recycle_bin\/\{id\}/);assert.match(rules,/get\(trashPath\(request.resource.data\)\).data == request.resource.data.snapshot/);assert.match(rules,/!existsAfter\(trashPath\(request.resource.data\)\)/);assert.match(cloud,/tx\.set\(F\.doc\(db,'recycle_bin'/);
 });
+test('fixed and flexible workflow series preserve authorized future windows and month-end',()=>{
+ const base={id:'a',date:'2027-01-31',repeat:'Monatlich',count:3,fixed:true};
+ const s=R.workflowSeries(base);
+ assert.deepEqual(s.slots.map(x=>x.days[0]),['2027-01-31','2027-02-28','2027-03-31']);
+ const next=R.workflowNext({id:'job',kind:'assignment',status:'Erledigt',fixed:true,series:s,note:'Dokumentation',photos:['photo']});
+ assert.equal(next.id,'wseries_a_2');assert.equal(next.date,'2027-02-28');assert.equal(next.note,'');assert.deepEqual(next.photos,[]);
+ const flex=R.workflowSeries({...base,repeat:'Wöchentlich',fixed:false});
+ assert.equal(flex.slots[0].days.length,7);assert.equal(flex.slots[1].days[0],'2027-02-01');
+ const flexible=R.workflowNext({id:'job',kind:'assignment',status:'Erledigt',fixed:false,series:flex});
+ assert.equal(flexible.date,'');assert.deepEqual(flexible.allowedDates,flex.slots[1].days);
+ assert.equal(R.workflowNext({...next,status:'Erledigt',series:{...s,ordinal:3}}),null);
+ assert.equal(R.workflowNext({...next,status:'Erledigt',nextId:'existing'}),null);
+ const stopped=R.workflowSeries({...base,repeat:'Nie',previous:{...s,ordinal:2}});
+ assert.equal(stopped.slots.length,2);
+ assert.throws(()=>R.workflowSeries({...base,count:105}),/104/);
+});
+test('alternate sites distinguish assignments from ordinary object-address orders',()=>{
+ const b={title:'Test',objectId:'A',date:'2027-01-01',assignee:'test@example.test'};
+ assert.notEqual(R.fingerprint({...b,site:{address:'Andere 2',postal:'12345',city:'Berlin'}}),R.fingerprint(b));
+ assert.equal(R.fingerprint({...b,site:{address:'Andere 2',postal:'12345',city:'Berlin'}}),R.fingerprint({...b,addressMode:'alternate',address:'Andere 2',postal:'12345',city:'Berlin'}));
+});
