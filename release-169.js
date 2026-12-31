@@ -13,12 +13,12 @@ function duplicate(d,rows){return rows.some(r=>r.id!==d.id&&r.status!=='Erledigt
 function address(job,object){const alternate=job.addressMode==='alternate'||(!job.addressMode&&object&&['address','postal','city'].some(k=>job[k]&&normalize(job[k])!==normalize(object[k])));
  const source=object&&!alternate?object:job;return Object.fromEntries(['address','postal','city'].map(k=>[k,source[k]||'']));}
 function search(rows,query){const q=normalize(query).split(' ').filter(Boolean);return q.length?rows.filter(r=>q.every(t=>normalize(r.search+' '+r.title+' '+r.subtitle).includes(t))).slice(0,100):[];}
-function series(raw,validDate){if(!raw||!/^[A-Za-z0-9_-]{1,70}$/.test(raw.id)||!Number.isInteger(raw.ordinal)||raw.ordinal<1||raw.ordinal>999)return null;return {id:raw.id,ordinal:raw.ordinal,end:validDate(raw.end)?raw.end:'',count:Number.isInteger(raw.count)&&raw.count>=raw.ordinal&&raw.count<=999?raw.count:0};}
-function nextSeries(s,date){if(!s)return null;if((s.end&&date>s.end)||(s.count&&s.ordinal>=s.count)||s.ordinal>=999)return false;return {...s,ordinal:s.ordinal+1};}
+function series(raw,validDate){if(!raw||!/^[A-Za-z0-9_-]{1,70}$/.test(raw.id)||!Number.isInteger(raw.ordinal)||raw.ordinal<1||raw.ordinal>999)return null;return {id:raw.id,ordinal:raw.ordinal,end:validDate(raw.end)?raw.end:'',count:Number.isInteger(raw.count)&&raw.count>=raw.ordinal&&raw.count<=999?raw.count:0,...(validDate(raw.anchor)?{anchor:raw.anchor}:{}),...(Number.isInteger(raw.day)&&raw.day>=1&&raw.day<=31?{day:raw.day}:{})};}
+function nextSeries(s,date){if(!s)return null;if((s.end&&date>s.end)||(s.count&&s.ordinal>=s.count)||s.ordinal>=999)return false;return {...s,ordinal:s.ordinal+1,...(s.anchor?{anchor:date}:{})};}
 // Finite work-planning series: the admin authorizes each exact window once.
  // Nested arrays are not supported by Firestore; use a map per slot.
 const dateKey=d=>d.toISOString().slice(0,10);
-function shiftDate(date,repeat,step=1){const d=new Date(date+'T00:00:00Z'),day=d.getUTCDate();if(repeat==='Wöchentlich'){d.setUTCDate(day+7*step);}else if(repeat==='Monatlich'||repeat==='Jährlich'){d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+step*(repeat==='Monatlich'?1:12));d.setUTCDate(Math.min(day,new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate()));}return dateKey(d);}
+function shiftDate(date,repeat,step=1,anchorDay){const d=new Date(date+'T00:00:00Z'),day=anchorDay||d.getUTCDate();if(repeat==='Wöchentlich'){d.setUTCDate(d.getUTCDate()+7*step);}else if(repeat==='Monatlich'||repeat==='Jährlich'){d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+step*(repeat==='Monatlich'?1:12));d.setUTCDate(Math.min(day,new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate()));}return dateKey(d);}
 function windowFor(date,fixed){if(fixed)return [date];const d=new Date(date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));return Array.from({length:7},(_,i)=>{const a=new Date(d);a.setUTCDate(a.getUTCDate()+i);return dateKey(a);});}
 function workflowSeries({id,date,fixed,repeat,end,count,previous}){
  if(repeat==='Nie')return previous?{...previous,slots:previous.slots.slice(0,previous.ordinal)}:null;
