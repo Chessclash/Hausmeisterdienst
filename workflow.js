@@ -30,8 +30,8 @@ Object.assign(words.en,{objectOpen:'Open jobs',objectHistory:'Completed visits',
 Object.assign(words.ary,{objectOpen:'الخدمات اللي باقية',objectHistory:'الخدمات اللي تسالات',noOpen:'ما كايناش خدمات باقية.',showAllHistory:'بين الكل',planRestriction:'تقدر تبدل غير الزيارات المفتوحة ديالك. تاصل بالإدارة على الزيارات الثابتة ولا الموثقة.',moveOutside:'اختار نهار مسموح فمدة الخدمة.',syncBeforeRemove:'زامن التغييرات أولا ومن بعد حيد الزيارة.',reportHere:'بلاغ',dateMissing:'بلا موعد',moveSame:'هاد الزيارة مبرمجة فهاد النهار.'});
 const t=k=>words[lang]?.[k]||words.de[k]||k;
 const x=v=>api.escape(v), mail=()=>String(root.Cloud.currentEmail()||'').toLowerCase();
-const admin=()=>root.Cloud.canAdmin(), enabled=()=>!!root.Cloud.workflowReady();
-const all=()=>root.Cloud.workflowData(), list=k=>all().filter(r=>r.kind===k);
+const admin=()=>root.Cloud?.canAdmin?.()===true, enabled=()=>!!root.Cloud?.workflowReady?.();
+const all=()=>root.Cloud?.workflowData?.()||[], list=k=>all().filter(r=>r.kind===k);
 const dbStatus={Offen:'open','In Arbeit':'working',Erledigt:'done',Neu:'received',Bestellt:'ordered',Einsatzbereit:'ready',Defekt:'defective',Wartung:'maintenance'};
 const stat=s=>t(dbStatus[s]||s);
 const loc=()=>({de:'de-DE',en:'en-GB',ary:'ar-MA'}[lang]);
