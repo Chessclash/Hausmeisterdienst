@@ -21,6 +21,7 @@ const source=name=>path.join(__dirname,'..',name);
   await page.addStyleTag({path:source('style.css')});
   for(const name of ['nav-icons.js','employee-i18n.js','workflow.js','meter-pdf.js','app.js'])await page.addScriptTag({path:source(name)});
   await page.locator('.sidebar [data-nav="objects"]').click();
+  assert.deepEqual(errors,[]);
   await page.getByRole('button',{name:'E-Mail schreiben'}).click();
   const form=page.locator('#emailform');
   assert.equal(await form.locator('[name=recipient]').inputValue(),'kontakt@example.test');
