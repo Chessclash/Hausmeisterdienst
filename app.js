@@ -173,8 +173,8 @@ function sanitize(raw){
 try{const saved=localStorage.getItem(STORE);if(saved)state=sanitize(JSON.parse(saved));else{let old=JSON.parse(localStorage.getItem('hmpro_tasks')||'[]');if(Array.isArray(old)&&old.length)state=sanitize({...blank(),jobs:old.map(t=>({...t,id:String(t.id),status:t.done?'Erledigt':'Offen'}))});}}catch(err){console.warn(err);}
 let page='home',weekStart=startOfWeek(today()),selection=today(),month=dt(today()),calView='week',filters={q:'',status:'all',cat:'all',priority:'all'},mapFilter={type:'all',date:'all',city:'all',status:'all',cat:'all',object:'all'},mapCenter={lon:10.4,lat:51.1,z:5},chosenMapJob=null,placing=null,mapLocation=null,mapLocationBusy=false,mapCleanup=null,toastTimer,modalCancel=null;
 function persist(message=''){if(window.Cloud?.configured)return Cloud.write(state,message);try{localStorage.setItem(STORE,JSON.stringify(state));return true;}catch(err){notify('Speicher voll oder gesperrt. Bitte Daten sichern. Änderungen können beim Neuladen verloren gehen.',6000);return false;}}
-function notify(msg,ms=2800){if(window.Cloud?.isPending())msg=L('Synchronisierung läuft …');toastEl.textContent=L(msg);toastEl.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toastEl.classList.remove('show'),ms)}
-function commit(msg){let ok=persist(msg);render();if(ok&&msg&&!window.Cloud?.isPending())notify(msg)}
+function notify(msg,ms=2800){if(window.Cloud?.isPending?.())msg=L('Synchronisierung läuft …');toastEl.textContent=L(msg);toastEl.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toastEl.classList.remove('show'),ms)}
+function commit(msg){let ok=persist(msg);render();if(ok&&msg&&!window.Cloud?.isPending?.())notify(msg)}
 function dateSort(a,b){return a.date.localeCompare(b.date)||a.title.localeCompare(b.title,'de')}
 const getJob=id=>state.jobs.find(t=>t.id===id),getObj=id=>state.objects.find(o=>o.id===id);
 const late=t=>t.status!=='Erledigt'&&(t.date<today()||(validDate(t.cycleDue)&&t.cycleDue<today()));
