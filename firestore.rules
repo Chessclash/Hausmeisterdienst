@@ -273,12 +273,57 @@ service cloud.firestore {
         p.get('nextId','') == '' && p.get('previousId','') == '' &&
         p.get('completedOn','') == '' && p.get('completedBy','') == '');
     }
+    // Release 16.9: archived properties remain readable, but new calendar
+    // appointments cannot target them. getAfter also supports atomic imports.
+    function activeProperty(id) {
+      let objectDoc = 'objects_' + id;
+      let path = /databases/$(database)/documents/records/$(objectDoc);
+      return id is string && id.matches('[A-Za-z0-9_-]{1,100}') &&
+        existsAfter(path) && getAfter(path).data.kind == 'objects' &&
+        getAfter(path).data.payload.get('archivedAt','') == '';
+    }
+    function activeJob(d) {
+      return d.kind != 'jobs' || d.payload.get('objectId','') == '' || activeProperty(d.payload.objectId);
+    }
+    function trashPath(d) {
+      return /databases/$(database)/documents/$(d.collection)/$(d.sourceId);
+    }
+    function trashEligible(d) {
+      return (d.collection == 'records' && d.snapshot.kind == 'jobs' && safeAdminJobDelete(d.snapshot)) ||
+        (d.collection == 'workflows' && d.snapshot.kind in ['assignment','visit'] &&
+          d.snapshot.status == 'Offen' && d.snapshot.note == '' && d.snapshot.photos.size() == 0 &&
+          (d.snapshot.kind != 'visit' || !d.snapshot.fixed));
+    }
+    match /recycle_bin/{id} {
+      allow read: if admin();
+      allow create: if admin() &&
+        request.resource.data.keys().hasOnly(['collection','sourceId','snapshot','deletedBy','deletedEmail','deletedAt']) &&
+        request.resource.data.keys().hasAll(['collection','sourceId','snapshot','deletedBy','deletedEmail','deletedAt']) &&
+        id.matches('[A-Za-z0-9_-]{1,100}') &&
+        request.resource.data.collection in ['records','workflows'] &&
+        request.resource.data.sourceId is string &&
+        request.resource.data.sourceId.matches('[A-Za-z0-9_-]{1,110}') &&
+        request.resource.data.deletedBy == request.auth.uid &&
+        request.resource.data.deletedEmail == email() && request.resource.data.deletedAt == request.time &&
+        trashEligible(request.resource.data) &&
+        exists(trashPath(request.resource.data)) &&
+        get(trashPath(request.resource.data)).data == request.resource.data.snapshot &&
+        !existsAfter(trashPath(request.resource.data));
+      allow update: if false;
+      // Restore only the exact snapshot with new audit metadata. The target's own
+      // creation rules also run (revision, assignment, active object).
+      allow delete: if admin() && trashEligible(resource.data) &&
+        !exists(trashPath(resource.data)) && existsAfter(trashPath(resource.data)) &&
+        getAfter(trashPath(resource.data)).data.diff(resource.data.snapshot).affectedKeys()
+          .hasOnly(['revision','updatedBy','updatedEmail','updatedAt']) &&
+        getAfter(trashPath(resource.data)).data.revision == 1;
+    }
     match /records/{recordId} {
       // Nonexistent document reads are needed for revision-checked creates.
       allow get: if member() && (admin() || resource == null || scoped(resource.data));
       allow list: if member() && (admin() || scoped(resource.data));
       allow create: if member() && validRecord(recordId) &&
-        request.resource.data.revision == 1 &&
+        request.resource.data.revision == 1 && activeJob(request.resource.data) &&
         (admin() ? validAdminAssignment(request.resource.data) : mayCreate(request.resource.data));
       allow update: if member() && validRecord(recordId) &&
         request.resource.data.kind == resource.data.kind &&
@@ -294,6 +339,7 @@ service cloud.firestore {
     match /workflow_meta/cancel_planning { allow get: if member(); }
     match /workflow_meta/inventory { allow get: if member(); }
     match /workflow_meta/object_center { allow get: if member(); }
+    match /workflow_meta/release169 { allow get: if member(); }
     // Admin-only append-only history; event and physical inventory change are atomic.
     function inventoryEvent(id) {
       let d = request.resource.data;
@@ -455,6 +501,7 @@ service cloud.firestore {
       allow get: if member() && (admin() || resource == null || workflowScope(resource.data));
       allow list: if member() && (admin() || workflowScope(resource.data));
       allow create: if member() && workflowValid(id) && (request.resource.data.kind == 'route' || workflowObject(request.resource.data)) && request.resource.data.revision == 1 &&
+        (! (request.resource.data.kind in ['assignment','visit']) || activeProperty(request.resource.data.objectId)) &&
         (request.resource.data.kind != 'request' || requestLinkValid(request.resource.data)) &&
         ((request.resource.data.kind == 'route' && routeOwner(request.resource.data)) ||
          (request.resource.data.kind == 'visit' && visitCreate(request.resource.data)) ||

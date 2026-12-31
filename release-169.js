@@ -1,0 +1,25 @@
+/* Release 16.9: deterministic new-order identities, safe draft journal and
+ * shared object/search/series helpers. No production writes in this module. */
+(function(root){
+'use strict';
+const normalize=v=>String(v??'').trim().normalize('NFKC').toLocaleLowerCase('de').replace(/\s+/g,' ');
+const stable=v=>root.OfflineOutbox?.canonical(v)??JSON.stringify(v);
+function fingerprint(d){return stable([normalize(d.title),String(d.objectId||''),normalize(d.assignee),d.mode==='flex'?'flex':'date',d.mode==='flex'?(d.allowedDates||[]).slice().sort():String(d.date||''),d.objectId&&d.addressMode!=='alternate'?'':normalize(d.address),d.objectId&&d.addressMode!=='alternate'?'':normalize(d.postal),d.objectId&&d.addressMode!=='alternate'?'':normalize(d.city)]);}
+async function orderId(d,prefix='order'){
+ const buffer=await root.crypto.subtle.digest('SHA-256',new TextEncoder().encode(fingerprint(d)));
+ return prefix+'_'+Array.from(new Uint8Array(buffer),v=>v.toString(16).padStart(2,'0')).join('');
+}
+function duplicate(d,rows){return rows.some(r=>r.id!==d.id&&r.status!=='Erledigt'&&!r.cycleStart&&fingerprint({...r,mode:r.kind==='assignment'&&!r.fixed?'flex':'single'})===fingerprint(d));}
+function address(job,object){const alternate=job.addressMode==='alternate'||(!job.addressMode&&object&&['address','postal','city'].some(k=>job[k]&&normalize(job[k])!==normalize(object[k])));
+ const source=object&&!alternate?object:job;return Object.fromEntries(['address','postal','city'].map(k=>[k,source[k]||'']));}
+function search(rows,query){const q=normalize(query).split(' ').filter(Boolean);return q.length?rows.filter(r=>q.every(t=>normalize(r.search+' '+r.title+' '+r.subtitle).includes(t))).slice(0,100):[];}
+function series(raw,validDate){if(!raw||!/^[A-Za-z0-9_-]{1,70}$/.test(raw.id)||!Number.isInteger(raw.ordinal)||raw.ordinal<1||raw.ordinal>999)return null;return {id:raw.id,ordinal:raw.ordinal,end:validDate(raw.end)?raw.end:'',count:Number.isInteger(raw.count)&&raw.count>=raw.ordinal&&raw.count<=999?raw.count:0};}
+function nextSeries(s,date){if(!s)return null;if((s.end&&date>s.end)||(s.count&&s.ordinal>=s.count)||s.ordinal>=999)return false;return {...s,ordinal:s.ordinal+1};}
+function scopedKey(project,uid){return 'draft-169|'+project+'|'+uid;}
+async function journalChange(key,fn){const O=root.OfflineOutbox;if(!O||!key)throw Error('draftStorage');for(let n=0;n<4;n++){const q=await O.read(key);try{return await O.replace(key,q.seq,fn(q.entries));}catch(e){if(e.message!=='offlineOtherTab'||n===3)throw e;}}}
+const draftAdd=(key,entry)=>journalChange(key,rows=>[...rows,entry]);
+const draftRemove=(key,id)=>journalChange(key,rows=>rows.filter(r=>r.id!==id));
+const draftRead=key=>root.OfflineOutbox.read(key).then(r=>r.entries);
+root.Release169={normalize,fingerprint,orderId,duplicate,address,search,series,nextSeries,scopedKey,draftAdd,draftRemove,draftRead};
+if(typeof module!=='undefined')module.exports=root.Release169;
+})(typeof window==='undefined'?globalThis:window);
