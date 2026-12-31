@@ -23,12 +23,29 @@ service cloud.firestore {
         (p.size() < 3 || photo(p[2])) && (p.size() < 4 || photo(p[3]));
     }
     function photo(p) { return p is string && p.size() <= 170000; }
+    function validSeries(p) {
+      let s = p.get('series', {});
+      return !('series' in p) || (s is map &&
+        s.keys().hasOnly(['id','ordinal','end','count']) && s.keys().hasAll(['id','ordinal','end','count']) &&
+        s.id is string && s.id.matches('[A-Za-z0-9_-]{1,70}') &&
+        s.ordinal is int && s.ordinal >= 1 && s.ordinal <= 999 &&
+        s.count is int && (s.count == 0 || (s.count >= s.ordinal && s.count <= 999)) &&
+        (s.end == '' || dateString(s.end)));
+    }
+    function followsSeries(old,p) {
+      let s = old.get('series',{});
+      let n = p.get('series',{});
+      return !('series' in old) || (validSeries(p) && ('series' in p) &&
+        n.id == s.id && n.ordinal == s.ordinal + 1 && n.count == s.count && n.end == s.end &&
+        (s.count == 0 || s.ordinal < s.count) && (s.end == '' || p.date <= s.end) &&
+        dateString(p.date) && p.date > old.date);
+    }
     function validPayload(d) {
       let p = d.payload;
       return p is map && p.size() <= 30 &&
         ((d.kind == 'company' && p.name is string && p.logo is string && p.logo.size() <= 170000) ||
          (d.kind != 'company' && p.id == d.id &&
-          ((d.kind == 'jobs' && p.title is string && p.date is string && p.status in ['Offen','In Arbeit','Erledigt'] && photoList(p.photos)) ||
+          ((d.kind == 'jobs' && p.title is string && p.date is string && p.status in ['Offen','In Arbeit','Erledigt'] && photoList(p.photos) && validSeries(p)) ||
            (d.kind == 'meters' && p.name is string && p.date is string && (p.value is int || p.value is float) && photoList(p.photos)) ||
            (d.kind in ['objects','materials','employees'] && p.name is string))));
     }
@@ -86,7 +103,7 @@ service cloud.firestore {
         after.payload.status == 'Erledigt' && after.payload.nextId == d.id &&
         p.status == 'Offen' && p.repeat == before.payload.repeat &&
         p.title == before.payload.title && p.categories == before.payload.categories &&
-        p.assignee == before.payload.assignee;
+        p.assignee == before.payload.assignee && followsSeries(before.payload,p);
     }
     // Calendar dates are UTC midnight, not the device's timezone or an arbitrary string.
     function dateValue(v) {
@@ -282,6 +299,15 @@ service cloud.firestore {
         existsAfter(path) && getAfter(path).data.kind == 'objects' &&
         getAfter(path).data.payload.get('archivedAt','') == '';
     }
+    function uniqueModernRecord(d) {
+      return d.kind != 'jobs' || !d.id.matches('job_[a-f0-9]{64}') ||
+        !existsAfter(/databases/$(database)/documents/workflows/$(d.id));
+    }
+    function uniqueModernWorkflow(d) {
+      let recordId = 'jobs_' + d.id;
+      return d.kind != 'assignment' || !d.id.matches('job_[a-f0-9]{64}') ||
+        !existsAfter(/databases/$(database)/documents/records/$(recordId));
+    }
     function activeJob(d) {
       return d.kind != 'jobs' || d.payload.get('objectId','') == '' || activeProperty(d.payload.objectId);
     }
@@ -323,7 +349,7 @@ service cloud.firestore {
       allow get: if member() && (admin() || resource == null || scoped(resource.data));
       allow list: if member() && (admin() || scoped(resource.data));
       allow create: if member() && validRecord(recordId) &&
-        request.resource.data.revision == 1 && activeJob(request.resource.data) &&
+        request.resource.data.revision == 1 && activeJob(request.resource.data) && uniqueModernRecord(request.resource.data) &&
         (admin() ? validAdminAssignment(request.resource.data) : mayCreate(request.resource.data));
       allow update: if member() && validRecord(recordId) &&
         request.resource.data.kind == resource.data.kind &&
@@ -501,7 +527,7 @@ service cloud.firestore {
       allow get: if member() && (admin() || resource == null || workflowScope(resource.data));
       allow list: if member() && (admin() || workflowScope(resource.data));
       allow create: if member() && workflowValid(id) && (request.resource.data.kind == 'route' || workflowObject(request.resource.data)) && request.resource.data.revision == 1 &&
-        (! (request.resource.data.kind in ['assignment','visit']) || activeProperty(request.resource.data.objectId)) &&
+        (!(request.resource.data.kind in ['assignment','visit']) || activeProperty(request.resource.data.objectId)) && uniqueModernWorkflow(request.resource.data) &&
         (request.resource.data.kind != 'request' || requestLinkValid(request.resource.data)) &&
         ((request.resource.data.kind == 'route' && routeOwner(request.resource.data)) ||
          (request.resource.data.kind == 'visit' && visitCreate(request.resource.data)) ||

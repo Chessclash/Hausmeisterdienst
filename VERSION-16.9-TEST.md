@@ -4,11 +4,11 @@
 
 ## Neu in diesem Entwurf
 - Dauerhafte, UID-/Projekt-bezogene Konfliktentwürfe in IndexedDB: betroffene Datensätze statt kompletter Datenbank, Vergleich, Download, gezieltes Verwerfen, konfliktfreie bestehende Records zurückführen. Workflow-Konflikte, Neuanlagen und Löschungen bleiben manuell zu prüfen. Lokale Gerätespeicherung ist kein Cloud-Backup.
-- Deterministische IDs für neue Aufträge plus Abgleich älterer offener Aufträge. Unveränderte bestehende IDs. Altkunden und unterschiedliche parallele Datensatzarten sind nicht vollständig durch eine zentrale Unique-Constraint abgesichert.
+- Deterministische IDs für neue Aufträge plus Abgleich älterer offener Aufträge. Unveränderte bestehende IDs. Dieselbe moderne ID wird in beiden Auftrags-Collections auch bei paralleler Erstellung ausgeschlossen. Ältere IDs und unterschiedliche semantische Auftragsarten sind nicht vollständig durch eine zentrale Unique-Constraint abgesichert.
 - Objektarchiv mit Reaktivierung und unveränderter Historie; offene Einsätze müssen zuerst behandelt werden. Firebase prüft aktive Objekte bei neuen Einsätzen.
-- Papierkorb für **einzeln durch Admin entfernte, undokumentierte offene Einsätze** und transaktionale Wiederherstellung; Original muss frei sein und Berechtigungen müssen weiterhin stimmen. Gruppenentfernung und Mitarbeitenden-Entfernung sind noch nicht im Papierkorb.
+- Papierkorb für **durch Admin entfernte, undokumentierte offene Einsätze (Gruppen bis vier)** und transaktionale Wiederherstellung; Original muss frei sein und Berechtigungen müssen weiterhin stimmen. Die zuletzt entfernten Einsätze lassen sich direkt rückgängig machen; Mitarbeitenden-Entfernung ist noch nicht im Papierkorb.
 - TEST-Kandidaten einzeln öffnen/archivieren oder kontrolliert entfernen; keine Bereinigung echter Daten ohne Prüfung.
-- Begrenzung neuer und bestehender Einzelauftragsserien nach Datum/Anzahl und Fortsetzung über Folgeauftrag. Vollständige Bearbeitung beliebiger zukünftiger Festtermin-/Flex-Serien ist noch offen.
+- Begrenzung neuer und bestehender Einzelauftragsserien nach Datum/Anzahl und Fortsetzung über Folgeauftrag, mit serverseitiger Prüfung von Serien-ID, Folgezähler und Begrenzung. Vollständige Bearbeitung beliebiger zukünftiger Festtermin-/Flex-Serien ist noch offen.
 - Objektadresse in Einzelauftrag maßgeblich; historische abweichende Adresse bleibt erhalten; explizite Abweichung im Formular.
 - Dauerhafte Objektfreigabe direkt bei Admin-Zuweisung (Bestätigung, Transaktion).
 - Globale Suche aus bereits geladenem, berechtigtem Datenbestand; Admin und Mitarbeitende, keine Rechnungsadressen.
@@ -20,6 +20,6 @@
 ## Vor Veröffentlichung
 1. Alle Unit-, Browser- und Firebase-Emulatortests erfolgreich; ggf. Fehler beheben.
 2. Admin, Teamleitung, Mitarbeiter und entzogene Rechte in isoliertem Testprojekt mit echten Testkonten prüfen; iOS/Android inkl. Foto, Zählernummer/-stand, PDF, E-Mail, OCR, offline/reconnect und Entwurf bei Reload.
-3. Vollständiges Änderungsprotokoll, umfassender Papierkorb/Undo, Serienverwaltung, eindeutige Auftragsidentität über beide Collections, Archivierungsrennen zwischen zwei Benutzern, responsive/Accessibility und noch fehlende Übersetzungen abschließen. Performance mit realistischen Datenmengen messen.
+3. Vollständiges Änderungsprotokoll, umfassender Papierkorb/Undo, Serienverwaltung, semantische Eindeutigkeit für Altaufträge und verschiedene Auftragsarten, Archivierungsrennen zwischen zwei Benutzern, responsive/Accessibility und noch fehlende Übersetzungen abschließen. Performance mit realistischen Datenmengen messen.
 4. Rechtsinhalte und Logo freigeben lassen. TEST-Kandidaten in realem Bestand nur lesend prüfen, konkrete Liste ausdrücklich bestätigen.
 5. Regeländerungen, Code und Rollback auf 16.8 in einer separaten Freigabe bestätigen. Vorher kein Merge oder Firebase-Deployment.

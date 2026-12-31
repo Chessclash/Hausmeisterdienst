@@ -61,6 +61,37 @@ const {doc,setDoc,getDoc,getDocs,collection,query,where,deleteDoc,serverTimestam
  await assertSucceeds(setDoc(doc(a,'records','objects_A'),{...oldObj,revision:3,updatedAt:serverTimestamp()}));
  await assertSucceeds(setDoc(doc(a,'records','jobs_after_reactivate'),job('after_reactivate','A',email)));
  console.log('13 additional archive and recycle-bin assertions passed.');
+ // Two removed appointments can be recovered together, preserving exact contents.
+ const sourceIds=['jobs_new','jobs_after_reactivate'];
+ const snapshots=await Promise.all(sourceIds.map(async id=>(await getDoc(doc(a,'records',id))).data()));
+ const multi=writeBatch(a);
+ sourceIds.forEach((id,i)=>{multi.set(doc(a,'recycle_bin','multi_'+i),{collection:'records',sourceId:id,snapshot:snapshots[i],deletedBy:'admin-uid',deletedEmail:adminMail,deletedAt:serverTimestamp()});multi.delete(doc(a,'records',id));});
+ await assertSucceeds(multi.commit());
+ const recover=writeBatch(a);
+ sourceIds.forEach((id,i)=>{recover.set(doc(a,'records',id),{...snapshots[i],revision:1,updatedBy:'admin-uid',updatedEmail:adminMail,updatedAt:serverTimestamp()});recover.delete(doc(a,'recycle_bin','multi_'+i));});
+ await assertSucceeds(recover.commit());
+ // The same deterministic identity cannot exist in both collections.
+ const modern='job_'+'a'.repeat(64), reverse='job_'+'b'.repeat(64);
+ const assignment=id=>({id,kind:'assignment',objectId:'A',assignee:email,title:'Test',note:'',status:'Offen',date:'2027-01-02',allowedDates:['2027-01-02'],fixed:true,category:'',qty:'',unit:'',serial:'',urgent:false,photos:[],createdOn:'2026-12-31',revision:1,updatedBy:'admin-uid',updatedEmail:adminMail,updatedAt:serverTimestamp()});
+ await assertSucceeds(setDoc(doc(a,'records','jobs_'+modern),job(modern,'A',email)));
+ await assertFails(setDoc(doc(a,'workflows',modern),assignment(modern)));
+ await assertSucceeds(setDoc(doc(a,'workflows',reverse),assignment(reverse)));
+ await assertFails(setDoc(doc(a,'records','jobs_'+reverse),job(reverse,'A',email)));
+ const both='job_'+'c'.repeat(64),atomic=writeBatch(a);
+ atomic.set(doc(a,'records','jobs_'+both),job(both,'A',email));atomic.set(doc(a,'workflows',both),assignment(both));await assertFails(atomic.commit());
+ const base=job('serie','A',email);
+ base.payload={...base.payload,repeat:'Wöchentlich',series:{id:'serie',ordinal:1,end:'2027-01-15',count:2}};
+ await assertSucceeds(setDoc(doc(a,'records','jobs_serie'),base));
+ function nextSeries(ordinal){
+   const b=writeBatch(w),meta={updatedBy:'worker-uid',updatedEmail:email,updatedAt:serverTimestamp()};
+   b.set(doc(w,'records','jobs_serie'),{...base,revision:2,payload:{...base.payload,status:'Erledigt',nextId:'series_serie_2',completedOn:'2027-01-02',completedBy:'Test'},...meta});
+   b.set(doc(w,'records','jobs_series_serie_2'),{...base,id:'series_serie_2',payload:{...base.payload,id:'series_serie_2',previousId:'serie',date:'2027-01-09',series:{...base.payload.series,ordinal}},...meta});
+   return b.commit();
+ }
+ await assertFails(nextSeries(3));
+ await assertSucceeds(nextSeries(2));
+ console.log('10 additional group recovery, uniqueness and series assertions passed.');
+ 
  await env.withSecurityRulesDisabled(async c=>setDoc(doc(c.firestore(),'members',email),member([])));
  await assertFails(getDoc(doc(w,'records','objects_A')));
  console.log('17 separate Firestore authorization assertions passed in the emulator.');

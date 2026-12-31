@@ -107,7 +107,7 @@ function normalizeAccess(data){const temporary={};for(const [id,t] of Object.ent
 function activeIds(a=access,now=Date.now()){return [...new Set([...a.objectIds,...Object.keys(a.temporary).filter(id=>a.temporary[id]>now)])].sort()}
 function allowed(id){return role==='admin'||activeIds().includes(id)}
 function can(k){return !configured||role==='admin'||access.permissions[k]===true}
-function stopRecords(){root.TeamChat?.reset?.();for(const unsub of chatBG)unsub();chatBG=[];chatContacts=[];chatBadge=0;chatSeenThreads=new Map();chatIncoming=[];chatReady=false;draining=false;stopWorkflow();if(recordStop)recordStop();recordStop=null;clearTimeout(expiryTimer);expiryTimer=null;scopeStamp++;querySpecs=[];recordsReady=false;connected=false;remote=new Map();base=new Map();versions=new Map();pending=false;deferred=false;failure=null;failureConflicts=[];resolution={};draftEpoch++;draftEntries=[];draftKey='';draftStored=false;activeDraftId='';trashReady=false;by('cloud-busy').hidden=true;if(by('modal'))by('modal').inert=false;}
+function stopRecords(){root.TeamChat?.reset?.();for(const unsub of chatBG)unsub();chatBG=[];chatContacts=[];chatBadge=0;chatSeenThreads=new Map();chatIncoming=[];chatReady=false;draining=false;stopWorkflow();if(recordStop)recordStop();recordStop=null;clearTimeout(expiryTimer);expiryTimer=null;scopeStamp++;querySpecs=[];recordsReady=false;connected=false;remote=new Map();base=new Map();versions=new Map();pending=false;deferred=false;failure=null;failureConflicts=[];resolution={};draftEpoch++;draftEntries=[];draftKey='';draftStored=false;activeDraftId='';trashReady=false;lastTrashIds=[];by('cloud-busy').hidden=true;if(by('modal'))by('modal').inert=false;}
 function stop(){clearTimeout(offlineTimer);if(memberStop)memberStop();memberStop=null;stopRecords();role='';scopeKey='';access={objectIds:[],temporary:{},permissions:{}};}
 function clearShared(){const m=by('modal');if(m?.open)m.close();if(m)m.innerHTML='';by('app').hidden=true;by('app').inert=true;adapter.clear();}
 function queries(ids){const col=F.collection(db,'records');if(role==='admin')return [col,F.collection(db,'private_contacts')];const q=(kind,field,id)=>F.query(col,F.where('kind','==',kind),F.where(field,'==',id));return [q('company','id','profile'),...ids.flatMap(id=>[q('objects','id',id),q('jobs','payload.objectId',id),q('meters','payload.objectId',id)])];}
@@ -155,8 +155,8 @@ function applyRemote(rows){try{
 function blockError(err){stopRecords();clearShared();gate('Cloud nicht verfügbar','<p>'+esc(errorText(err))+'</p><div class="stack"><button class="btn primary" id="cloud-retry">Erneut versuchen</button><button class="btn" id="cloud-signout">Abmelden</button></div>');by('cloud-retry').onclick=()=>refreshUser(auth.currentUser);by('cloud-signout').onclick=logout}
 function decorate(){
  if(!configured||mode!=='app')return;const app=by('app');let e=by('cloud-strip');if(e)e.remove();const host=app.querySelector('.workspace');if(!host)return;
- const strip=document.createElement('div');strip.id='cloud-strip';strip.className='cloud-strip';strip.innerHTML='<div><strong>'+(pending?tr('Synchronisiere …','Syncing …','كنزامنو …'):queueLabel())+'</strong><span> · '+esc(role==='admin'?roleLabel(role):tr('Team','Team','الفريق'))+'</span></div><div class="cloud-actions">'+(failure?'<button class="btn small" id="cloud-failure">'+esc(tr('Entwurf prüfen','Review draft','راجع المسودة'))+'</button>':deferred?'<button class="btn small" id="cloud-update">Aktualisieren</button>':'')+(draftEntries.some(draftAllowed)?'<button class="btn small" id="cloud-drafts">'+esc(tr('Entwürfe','Drafts','المسودات'))+' ('+draftEntries.filter(draftAllowed).length+')</button>':'')+(chatReady&&!(role!=='admin'&&workflowReady)?'<button class="btn small" id="cloud-chat">'+(root.NavIcons?.icon('chat')||'')+esc(tr('Nachrichten','Messages','الرسائل'))+(chatBadge?' ('+chatBadge+')':'')+'</button>':'')+'<button class="btn small" id="cloud-team">'+(role==='admin'?'Cloud-Team':tr('Konto','Account','الحساب'))+'</button></div>';host.insertBefore(strip,host.querySelector('main'));document.body.classList.toggle('cloud-worker',role!=='admin');
- by('cloud-failure')?.addEventListener('click',failureDialog);by('cloud-drafts')?.addEventListener('click',openDrafts);
+ const strip=document.createElement('div');strip.id='cloud-strip';strip.className='cloud-strip';strip.innerHTML='<div><strong>'+(pending?tr('Synchronisiere …','Syncing …','كنزامنو …'):queueLabel())+'</strong><span> · '+esc(role==='admin'?roleLabel(role):tr('Team','Team','الفريق'))+'</span></div><div class="cloud-actions">'+(failure?'<button class="btn small" id="cloud-failure">'+esc(tr('Entwurf prüfen','Review draft','راجع المسودة'))+'</button>':deferred?'<button class="btn small" id="cloud-update">Aktualisieren</button>':'')+(role==='admin'&&lastTrashIds.length?'<button class="btn small" id="cloud-undo169">Entfernen rückgängig</button>':'')+(draftEntries.some(draftAllowed)?'<button class="btn small" id="cloud-drafts">'+esc(tr('Entwürfe','Drafts','المسودات'))+' ('+draftEntries.filter(draftAllowed).length+')</button>':'')+(chatReady&&!(role!=='admin'&&workflowReady)?'<button class="btn small" id="cloud-chat">'+(root.NavIcons?.icon('chat')||'')+esc(tr('Nachrichten','Messages','الرسائل'))+(chatBadge?' ('+chatBadge+')':'')+'</button>':'')+'<button class="btn small" id="cloud-team">'+(role==='admin'?'Cloud-Team':tr('Konto','Account','الحساب'))+'</button></div>';host.insertBefore(strip,host.querySelector('main'));document.body.classList.toggle('cloud-worker',role!=='admin');
+ by('cloud-failure')?.addEventListener('click',failureDialog);by('cloud-drafts')?.addEventListener('click',openDrafts);by('cloud-undo169')?.addEventListener('click',undoRemoval);
  by('cloud-update')?.addEventListener('click',()=>{if(adapter.isEditing()&&!confirm('Ungespeicherte Formulareingaben verwerfen und neue Daten laden?'))return;by('modal')?.close();applyRemote(remote)});
  by('cloud-team').onclick=()=>role!=='admin'&&workflowReady?root.Workflow?.showProfile():team();if(by('cloud-chat'))by('cloud-chat').onclick=openChat;
  if(role!=='admin'&&workflowReady)root.Workflow?.refreshChatBadge?.();
@@ -223,6 +223,8 @@ function write(s,message=''){
   let saved;
   await F.runTransaction(db,async tx=>{
    const refs=diff.map(d=>F.doc(db,d.key.startsWith('billing_')?'private_contacts':'records',d.key)),snaps=await Promise.all(refs.map(r=>tx.get(r))),planned=[],conflictFields=[];
+   const duplicateRefs=role==='admin'?diff.filter(d=>d.data?.kind==='jobs'&&/^job_[a-f0-9]{64}$/.test(d.data.id)&&!expected.has(d.key)).map(d=>F.doc(db,'workflows',d.data.id)):[];
+   if((await Promise.all(duplicateRefs.map(r=>tx.get(r)))).some(x=>x.exists()))throw Error('Dieser Auftrag ist bereits als Termin vorhanden.');
    for(let i=0;i<diff.length;i++){
     const d=diff[i],actual=snaps[i].exists()?snaps[i].data():undefined,prev=expected.get(d.key),target=d.data&&JSON.parse(d.data.payload);
     const changed=actual?.revision!==prev?.revision||(actual&&prev&&actual.updatedAt?.isEqual&&prev.updatedAt&&!actual.updatedAt.isEqual(prev.updatedAt));
@@ -252,7 +254,7 @@ function write(s,message=''){
 }
 
 // v10 workflow records live separately so older app versions cannot overwrite them.
-let trashReady=false,objectCenterReady=false,inventoryReady=false,cancellationReady=false,plannerReady=false,extraReady=false,workflowReady=false,workflowRows=new Map(),workflowStops=[],workflowPending=false,workflowState='inactive';
+let trashReady=false,lastTrashIds=[],objectCenterReady=false,inventoryReady=false,cancellationReady=false,plannerReady=false,extraReady=false,workflowReady=false,workflowRows=new Map(),workflowStops=[],workflowPending=false,workflowState='inactive';
 function stopWorkflow(){objectCenterReady=false;inventoryReady=false;cancellationReady=false;for(const fn of workflowStops)fn();workflowStops=[];plannerReady=false;extraReady=false;workflowReady=false;workflowRows=new Map();workflowPending=false;workflowState='inactive';}
 function workflowRefresh(){
  if(connected)adapter.refresh?.();
@@ -283,15 +285,16 @@ async function startWorkflow(ids,g,sc){
   },err=>{if(g===generation&&sc===scopeStamp){if(role!=='admin'){blockError(err);return;}stopWorkflow();workflowState='error';workflowRefresh();adapter.notify(errorText(err));}})));
  }catch(err){if(g===generation&&sc===scopeStamp){if(role!=='admin'){blockError(err);return;}workflowState=err?.code==='permission-denied'?'rules':'error';workflowRefresh();}}
 }
+let membersFlight=null;
 async function workflowMembers(){
  if(role!=='admin'||!connected)throw Error('Keine Administratorfreigabe.');
- const g=generation,sc=scopeStamp, snap=await F.getDocsFromServer(F.collection(db,'members'));
- if(g!==generation||sc!==scopeStamp||role!=='admin')throw Error('Sitzung geändert.');
- return snap.docs.map(d=>{const a=normalizeAccess(d.data());return {email:d.id,name:a.name||d.id,role:a.role,objects:a.role==='admin'?objectOptions().map(o=>o.id):activeIds(a)};}).filter(m=>['member','lead','admin'].includes(m.role));
+ const g=generation,sc=scopeStamp;
+ if(membersFlight?.g===g&&membersFlight.sc===sc)return membersFlight.promise;
+ const promise=(async()=>{const snap=await F.getDocsFromServer(F.collection(db,'members'));if(g!==generation||sc!==scopeStamp||role!=='admin')throw Error('Sitzung geändert.');return snap.docs.map(d=>{const a=normalizeAccess(d.data());return {email:d.id,name:a.name||d.id,role:a.role,objects:a.role==='admin'?objectOptions().map(o=>o.id):activeIds(a)};}).filter(m=>['member','lead','admin'].includes(m.role));})();membersFlight={g,sc,promise};try{return await promise;}finally{if(membersFlight?.promise===promise)membersFlight=null;}
 }
 async function grantObject(mail,id){if(role!=='admin'||!connected||!current||!navigator.onLine||!validEmail(mail)||!validId(id))throw Error('Keine Administratorfreigabe.');const g=generation,sc=scopeStamp;
- await F.runTransaction(db,async tx=>{const ref=F.doc(db,'members',mail),obj=F.doc(db,'records','objects_'+id),[m,o]=await Promise.all([tx.get(ref),tx.get(obj)]);if(!m.exists()||!o.exists()||o.data().payload.archivedAt)throw Error('Mitglied oder aktives Objekt fehlt.');const old=m.data();if(!['member','lead'].includes(old.role))throw Error('Für dieses Konto ist keine zusätzliche Freigabe erforderlich.');const ids=[...new Set([...(old.objectIds||[]),id])];if(ids.length>100)throw Error('Zu viele Objektfreigaben.');tx.update(ref,{objectIds:ids});});
- if(g!==generation||sc!==scopeStamp)throw Error('Sitzung geändert.');adapter.notify('Objekt freigegeben.');return workflowMembers();}
+ await F.runTransaction(db,async tx=>{const ref=F.doc(db,'members',mail),obj=F.doc(db,'records','objects_'+id),[m,o]=await Promise.all([tx.get(ref),tx.get(obj)]);if(!m.exists()||!o.exists()||o.data().payload.archivedAt)throw Error('Mitglied oder aktives Objekt fehlt.');const old=m.data();if(!['member','lead'].includes(old.role))throw Error('Für dieses Konto ist keine zusätzliche Freigabe erforderlich.');const ids=[...new Set([...(old.objectIds||[]),id])];if(ids.length>100)throw Error('Zu viele Objektfreigaben.');const a=normalizeAccess(old);tx.set(ref,{role:old.role,name:a.name||mail,objectIds:ids,temporary:old.temporary||{},permissions:a.permissions});});
+ if(g!==generation||sc!==scopeStamp)throw Error('Sitzung geändert.');membersFlight=null;adapter.notify('Objekt freigegeben.');return workflowMembers();}
 function lastChanges(){if(role!=='admin')return [];const rows=[...versions.values(),...workflowRows.values()];return rows.filter(r=>r.updatedEmail&&r.updatedAt).map(r=>({title:r.payload?.title||r.payload?.name||r.title||r.id,kind:r.kind,actor:r.updatedEmail,revision:r.revision,at:r.updatedAt?.toMillis?.()||0})).sort((a,b)=>b.at-a.at).slice(0,100);}
 // Admin-only, online and revision-checked. Historic snapshots are not visible to employees.
 async function inventoryMove(id,expected,action,target,place,reason,date){
@@ -354,6 +357,7 @@ async function workflowSave(data,expected=0){
   const ref=F.doc(db,'workflows',data.id);let acceptedRevision=expected+1;
   await F.runTransaction(db,async tx=>{
    const snap=await tx.get(ref),old=snap.exists()?snap.data():null;
+   if(!old&&role==='admin'&&data.kind==='assignment'&&/^job_[a-f0-9]{64}$/.test(data.id)&&(await tx.get(F.doc(db,'records','jobs_'+data.id))).exists())throw Error('Dieser Auftrag ist bereits als Einzelauftrag vorhanden.');
    if((old?.revision||0)!==expected){if(old&&old.updatedBy===uid&&old.updatedEmail===mail&&stable(workflowPlain(old))===stable(data)){acceptedRevision=old.revision;return;}throw Error('Dieser Eintrag wurde inzwischen geändert. Bitte erneut öffnen.');}
    tx.set(ref,{...data,revision:expected+1,updatedBy:uid,updatedEmail:mail,updatedAt:F.serverTimestamp()});
   });
@@ -380,8 +384,12 @@ function canCancelPlanning(collection,record){
  if(collection==='records')return record.kind==='jobs'&&(a?untouchedCalendarJob(record.payload):untouchedTurnus(record.payload)&&cancellationReady&&allowed(record.payload.objectId)&&record.payload.assignee===mail&&(can('jobs')||can('plan')));
  return collection==='workflows'&&((a&&record.kind==='assignment'&&record.status==='Offen'&&!record.photos?.length&&!record.note)||untouchedVisit(record))&&(a||(cancellationReady&&allowed(record.objectId)&&record.assignee===mail&&can('jobs')));
 }
-async function openTrash(){if(role!=='admin'||!connected||!trashReady)return adapter.notify('Papierkorb noch nicht freigeschaltet.');const g=generation;try{const snap=await F.getDocsFromServer(F.query(F.collection(db,'recycle_bin'),F.orderBy('deletedAt','desc'),F.limit(100)));if(g!==generation||role!=='admin')return;adapter.modal('Papierkorb','<p>Einzeln entfernte offene Einsätze. Dokumentierte Leistungen werden nicht gelöscht.</p>'+snap.docs.map(doc=>{const d=doc.data();return '<div class="conflict-field"><strong>'+esc(d.snapshot?.payload?.title||d.snapshot?.title||d.sourceId)+'</strong><p>'+esc(d.deletedEmail+' · '+(d.deletedAt?.toDate?.().toLocaleString()||''))+'</p><button class="btn small" data-trash-restore="'+esc(doc.id)+'">Wiederherstellen</button></div>';}).join('')+(snap.empty?'<p>Papierkorb ist leer.</p>':''));by('modal').querySelectorAll('[data-trash-restore]').forEach(b=>b.onclick=async()=>{if(!confirm('Einsatz wiederherstellen? Objekt und Mitarbeiterfreigabe werden erneut geprüft.'))return;try{await restoreTrash(b.dataset.trashRestore);adapter.notify('Einsatz wiederhergestellt.');openTrash();}catch(e){adapter.notify(errorText(e),5000);}});}catch(e){adapter.notify(errorText(e));}}
-async function restoreTrash(id){if(role!=='admin'||!trashReady||!cancelAvailability()||!validId(id))throw Error('Keine Administratorfreigabe.');const g=generation;await F.runTransaction(db,async tx=>{const bin=F.doc(db,'recycle_bin',id),s=await tx.get(bin);if(!s.exists())throw Error('Eintrag nicht mehr verfügbar.');const d=s.data();if(!['records','workflows'].includes(d.collection))throw Error('Ungültiger Eintrag.');const ref=F.doc(db,d.collection,d.sourceId),existing=await tx.get(ref);if(existing.exists())throw Error('Einsatz existiert bereits.');const data={...d.snapshot,revision:1,updatedBy:current.uid,updatedEmail:email(current.email),updatedAt:F.serverTimestamp()};tx.set(ref,data);tx.delete(bin);});if(g!==generation)throw Error('Sitzung geändert.');}
+async function openTrash(){if(role!=='admin'||!connected||!trashReady)return adapter.notify('Papierkorb noch nicht freigeschaltet.');const g=generation;try{const snap=await F.getDocsFromServer(F.query(F.collection(db,'recycle_bin'),F.orderBy('deletedAt','desc'),F.limit(100)));if(g!==generation||role!=='admin')return;adapter.modal('Papierkorb','<p>Entfernte offene Einsätze. Dokumentierte Leistungen werden nicht gelöscht.</p>'+snap.docs.map(doc=>{const d=doc.data();return '<div class="conflict-field"><strong>'+esc(d.snapshot?.payload?.title||d.snapshot?.title||d.sourceId)+'</strong><p>'+esc(d.deletedEmail+' · '+(d.deletedAt?.toDate?.().toLocaleString()||''))+'</p><button class="btn small" data-trash-restore="'+esc(doc.id)+'">Wiederherstellen</button></div>';}).join('')+(snap.empty?'<p>Papierkorb ist leer.</p>':''));by('modal').querySelectorAll('[data-trash-restore]').forEach(b=>b.onclick=async()=>{if(!confirm('Einsatz wiederherstellen? Objekt und Mitarbeiterfreigabe werden erneut geprüft.'))return;try{await restoreTrash(b.dataset.trashRestore);adapter.notify('Einsatz wiederhergestellt.');openTrash();}catch(e){adapter.notify(errorText(e),5000);}});}catch(e){adapter.notify(errorText(e));}}
+async function undoRemoval(){if(!lastTrashIds.length||!confirm('Zuletzt entfernte Einsätze wiederherstellen?'))return;try{await restoreTrash(lastTrashIds);lastTrashIds=[];decorate();adapter.notify('Entfernen rückgängig gemacht.');}catch(e){adapter.notify(errorText(e),5000);}}
+async function restoreTrash(ids){ids=Array.isArray(ids)?ids:[ids];if(role!=='admin'||!trashReady||!cancelAvailability()||!ids.length||ids.length>4||ids.some(id=>!validId(id)))throw Error('Keine Administratorfreigabe.');const g=generation,sc=scopeStamp,uid=current.uid,mail=email(current.email);workflowPending=true;setBusy(true);
+ try{await F.runTransaction(db,async tx=>{const bins=ids.map(id=>F.doc(db,'recycle_bin',id)),snaps=await Promise.all(bins.map(b=>tx.get(b)));if(snaps.some(s=>!s.exists()))throw Error('Eintrag nicht mehr verfügbar.');const rows=snaps.map(s=>s.data());if(rows.some(d=>!['records','workflows'].includes(d.collection)))throw Error('Ungültiger Eintrag.');const refs=rows.map(d=>F.doc(db,d.collection,d.sourceId)),present=await Promise.all(refs.map(r=>tx.get(r)));if(present.some(s=>s.exists()))throw Error('Ein Einsatz existiert bereits.');for(let i=0;i<rows.length;i++){const data={...rows[i].snapshot,revision:1,updatedBy:uid,updatedEmail:mail,updatedAt:F.serverTimestamp()};tx.set(refs[i],data);tx.delete(bins[i]);}});if(g!==generation||sc!==scopeStamp)throw Error('Sitzung geändert.');lastTrashIds=lastTrashIds.filter(id=>!ids.includes(id));}
+ finally{if(g===generation&&sc===scopeStamp){workflowPending=false;setBusy(false);if(deferred&&!by('modal')?.open)applyRemote(remote);}}
+}
 function workflowPlain(r){const {revision,updatedBy,updatedEmail,updatedAt,...data}=r;return data;}
 function cancelAvailability(){return !!(connected&&current&&navigator.onLine&&!pending&&!workflowPending&&!draining&&!failure&&!queueHold&&!queue?.entries.length);}
 async function cancelPlanning(collection,ids){
@@ -389,7 +397,9 @@ async function cancelPlanning(collection,ids){
  if(!['records','workflows'].includes(collection)||!Array.isArray(ids)||!ids.length||ids.length>12||new Set(ids).size!==ids.length||ids.some(id=>!validId(id)))throw Error('Ungültiger Einsatz.');
  const keys=ids.map(id=>collection==='records'?'jobs_'+id:id),rows=collection==='records'?versions:workflowRows,expected=keys.map(k=>rows.get(k));
  if(expected.some(r=>!canCancelPlanning(collection,r)))throw Error(tr('Nur eigene, offene Einsätze ohne Dokumentation können entfernt werden.','Only your own open, undocumented visits can be removed.','تقدر تحيد غير الزيارات ديالك اللي مازال مفتوحة وبلا توثيق.'));
- const g=generation,sc=scopeStamp;
+ const g=generation,sc=scopeStamp,archive=role==='admin'&&trashReady,uid=current.uid,mail=email(current.email);
+ if(archive&&ids.length>4)throw Error('Bitte maximal vier Einträge gemeinsam entfernen, damit alle wiederherstellbar bleiben.');
+ const trashIds=archive?ids.map(()=>root.crypto.randomUUID()):[];
  workflowPending=true;setBusy(true);
  let committed=false;
  try{
@@ -399,11 +409,11 @@ async function cancelPlanning(collection,ids){
     const r=snaps[i].exists()?snaps[i].data():null,old=expected[i];
     if(!r||r.revision!==old.revision||(old.updatedAt&&!r.updatedAt?.isEqual?.(old.updatedAt))||(!old.updatedAt&&stable([r.updatedBy,r.updatedEmail,collection==='records'?r.payload:workflowPlain(r)])!==stable([old.updatedBy,old.updatedEmail,collection==='records'?old.payload:workflowPlain(old)]))||!canCancelPlanning(collection,r))throw Error(tr('Einsatz wurde inzwischen geändert. Bitte neu öffnen.','Visit has changed. Open it again.','الزيارة تبدلات. حلها من جديد.'));
    }
-   for(let i=0;i<refs.length;i++){if(role==='admin'&&trashReady&&refs.length===1){const data=snaps[i].data(),trashId=root.crypto.randomUUID();tx.set(F.doc(db,'recycle_bin',trashId),{collection,sourceId:keys[i],snapshot:data,deletedBy:current.uid,deletedEmail:email(current.email),deletedAt:F.serverTimestamp()});}tx.delete(refs[i]);}
+   for(let i=0;i<refs.length;i++){if(archive){const data=snaps[i].data();tx.set(F.doc(db,'recycle_bin',trashIds[i]),{collection,sourceId:keys[i],snapshot:data,deletedBy:uid,deletedEmail:mail,deletedAt:F.serverTimestamp()});}tx.delete(refs[i]);}
   });
   committed=true;
   if(g!==generation||sc!==scopeStamp)return;
-  if(collection==='workflows')for(const k of keys)workflowRows.delete(k);
+  if(archive)lastTrashIds=trashIds;if(collection==='workflows')for(const k of keys)workflowRows.delete(k);
   const latest=new Map(remote);
   if(collection==='records')for(let i=0;i<keys.length;i++){const seen=latest.get(keys[i]);if(!seen||seen.revision<=expected[i].revision)latest.delete(keys[i]);}
   if(by('modal')?.open)by('modal').close();
