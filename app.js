@@ -488,8 +488,8 @@ function objects(){
 }
 let centerMobile=false;
 function centerDetail(o){
- const detail=window.Workflow?.objectCenter?.(o.id,centerTab,centerHistory)||'';
- if(centerTab==='jobs')return '<section class="card">'+(window.Workflow?.objectJobs?.(o.id)||'<p class="sub">Keine Aufträge verfügbar.</p>')+'</section>';
+ const detail=window.Cloud?.configured?window.Workflow?.objectCenter?.(o.id,centerTab,centerHistory)||'':'';
+ if(centerTab==='jobs')return '<section class="card">'+(window.Cloud?.configured?window.Workflow?.objectJobs?.(o.id)||'<p class="sub">Keine Aufträge verfügbar.</p>':jobList(state.jobs.filter(j=>j.objectId===o.id)))+'</section>';
  if(centerTab==='data'){
   const facts=[['Vertragsbeginn',o.contractStart?short(o.contractStart):''],['Telefon',o.phone],['Verwaltung',o.emailGeneral],['Technik',o.emailTechnical],['Zählerprotokolle',o.emailMeters],['Rechnungen',state.privateContacts?.[o.id]],['Nicht zugeordnet',o.email]].filter(([,v])=>v);
   return '<section class="card center-master"><div class="sectionhead"><h2>Leistungen &amp; Turnus</h2>'+btn('Stammdaten bearbeiten','edit-object','small','data-id="'+e(o.id)+'"')+'</div>'+(turnusSummary(o)||'<p class="sub">Noch keine Leistungen hinterlegt.</p>')+(facts.length?'<dl class="center-compact-facts">'+facts.map(([k,v])=>'<div><dt>'+e(k)+'</dt><dd>'+e(v)+'</dd></div>').join('')+'</dl>':'')+(o.note?'<details class="center-note"><summary>Hinweise &amp; Zugang</summary><p class="preserve">'+e(o.note)+'</p></details>':'')+'</section>';
