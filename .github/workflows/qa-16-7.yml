@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
       - run: node --test tests/*.test.cjs
       - run: npm install --no-save playwright firebase firebase-tools @firebase/rules-unit-testing
       - run: npx playwright install --with-deps chromium
