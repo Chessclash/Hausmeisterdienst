@@ -243,19 +243,49 @@ service cloud.firestore {
       allow update: if admin() && resource.data.role in ['member','lead'] && validMember();
       allow delete: if admin() && resource.data.role in ['member','lead'];
     }
+    // Accounting contacts are in their own collection: assigned workers cannot read
+    // invoice addresses, and older clients never encounter unfamiliar record kinds.
+    match /private_contacts/{recordId} {
+      function billingValid() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['kind','id','payload','revision','updatedBy','updatedEmail','updatedAt']) &&
+          d.kind == 'billing' && d.id is string && d.id.matches('[A-Za-z0-9_-]{1,100}') &&
+          recordId == 'billing_' + d.id && d.payload is map &&
+          d.payload.keys().hasOnly(['id','address']) && d.payload.id == d.id &&
+          d.payload.address is string && d.payload.address.size() <= 254 &&
+          d.payload.address.matches('[^ /@]+@[^ /@]+[.][^ /@]+') &&
+          d.revision is int && d.updatedBy == request.auth.uid &&
+          d.updatedEmail == email() && d.updatedAt == request.time;
+      }
+      allow read: if admin();
+      allow create: if admin() && billingValid() && request.resource.data.revision == 1;
+      allow update: if admin() && billingValid() && request.resource.data.revision == resource.data.revision + 1;
+      allow delete: if admin();
+    }
+    function validAdminAssignment(d) {
+      let a = d.payload.get('assignee','');
+      return d.kind != 'jobs' || a == '' || (a is string && assignable(a,d.payload.objectId));
+    }
+    function safeAdminJobDelete(d) {
+      let p = d.payload;
+      return d.kind != 'jobs' || (p.status == 'Offen' && p.get('note','') == '' &&
+        p.get('photos',[]).size() == 0 && p.get('checklist',[]).size() == 0 &&
+        p.get('nextId','') == '' && p.get('previousId','') == '' &&
+        p.get('completedOn','') == '' && p.get('completedBy','') == '');
+    }
     match /records/{recordId} {
       // Nonexistent document reads are needed for revision-checked creates.
       allow get: if member() && (admin() || resource == null || scoped(resource.data));
       allow list: if member() && (admin() || scoped(resource.data));
       allow create: if member() && validRecord(recordId) &&
         request.resource.data.revision == 1 &&
-        (membership().role == 'admin' || mayCreate(request.resource.data));
+        (admin() ? validAdminAssignment(request.resource.data) : mayCreate(request.resource.data));
       allow update: if member() && validRecord(recordId) &&
         request.resource.data.kind == resource.data.kind &&
         request.resource.data.id == resource.data.id &&
         request.resource.data.revision == resource.data.revision + 1 &&
-        (admin() || mayUpdate(resource.data, request.resource.data));
-      allow delete: if member() && (admin() || cancelOwnTurnus(resource.data));
+        (admin() ? (request.resource.data.kind != 'jobs' || (request.resource.data.payload.get('assignee','') == resource.data.payload.get('assignee','') && request.resource.data.payload.objectId == resource.data.payload.objectId) || validAdminAssignment(request.resource.data)) : mayUpdate(resource.data, request.resource.data));
+      allow delete: if member() && ((admin() && safeAdminJobDelete(resource.data)) || cancelOwnTurnus(resource.data));
     }
     // Capability probe: a denied read means the client keeps the existing app.
     match /workflow_meta/access { allow get: if member(); }
@@ -445,7 +475,7 @@ service cloud.firestore {
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['date','status','note','photos','revision','updatedBy','updatedEmail','updatedAt']) &&
           (request.resource.data.date == resource.data.date ||
            (!resource.data.fixed && resource.data.status == 'Offen' && request.resource.data.status == 'Offen'))))));
-      allow delete: if (admin() && resource.data.kind != 'extra') ||
+      allow delete: if (admin() && resource.data.kind != 'extra' && (!(resource.data.kind in ['assignment','visit']) || (resource.data.status == 'Offen' && resource.data.note == '' && resource.data.photos.size() == 0))) ||
         (member() && resource.data.kind == 'visit' && workflowScope(resource.data) &&
          right('jobs') && resource.data.status == 'Offen' && resource.data.fixed == false &&
          resource.data.note == '' && resource.data.photos.size() == 0);
