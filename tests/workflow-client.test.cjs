@@ -139,7 +139,7 @@ test('guards protect proof and completion; server scopes deletions to own open s
  assert.ok(untouchedTurnus(turnusJob()));for(const data of [{status:'Erledigt'},{note:'Beleg'},{checklist:[{done:true}]},{photos:['x']},{completedOn:'2026-12-28'},{id:'manual'},{repeat:'Wöchentlich'}])assert.equal(untouchedTurnus(turnusJob(data)),false);
  const rules=fs.readFileSync(require('node:path').join(__dirname,'../firestore.rules'),'utf8');
  assert.match(rules,/function cancelOwnTurnus\(d\)[\s\S]*?p.assignee == email\(\) && assigned\(p.objectId\)[\s\S]*?p.status == 'Offen'/);
- assert.match(rules,/allow delete: if member\(\) && \(admin\(\) \|\| cancelOwnTurnus\(resource.data\)\)/);
+ assert.match(rules,/allow delete: if member\(\) && \(\(admin\(\) && safeAdminJobDelete\(resource.data\)\) \|\| cancelOwnTurnus\(resource.data\)\)/);
  assert.match(rules,/member\(\) && resource.data.kind == 'visit' && workflowScope\(resource.data\)[\s\S]*?resource.data.status == 'Offen'/);
  assert.match(rules,/match \/workflow_meta\/cancel_planning/);
 });
