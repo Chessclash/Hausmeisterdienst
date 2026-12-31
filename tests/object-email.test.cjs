@@ -1,8 +1,8 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8'),src=read('app.js');
-const slice=src.slice(src.indexOf('function defaultEmailSignature('),src.indexOf('function materialForm('));
+const slice=src.slice(src.indexOf('function objectRecipient('),src.indexOf('function buildMeterReport('))+src.slice(src.indexOf('function defaultEmailSignature('),src.indexOf('function materialForm('));
 function fixture({admin=true,custom='',configured=true,logo=''}={}){
- const objects=[{id:'A',name:'Objekt A',address:'Musterweg 1',contact:'Frau Test',email:'kontakt@example.test'},{id:'B',name:'Objekt B',email:'fremd@example.test'}];
+ const objects=[{id:'A',name:'Objekt A',address:'Musterweg 1',contact:'Frau Test',email:'rechnung@example.test',emailGeneral:'kontakt@example.test',emailTechnical:'technik@example.test',emailMeters:'zaehler@example.test'},{id:'B',name:'Objekt B',email:'fremd@example.test'}];
  const meters=[{id:'MA',name:'Strom',objectId:'A',date:'2026-12-29',serial:'SER-A',kind:'Strom',value:42,unit:'kWh'},{id:'MB',name:'Fremder Zähler',objectId:'B',date:'2026-12-29',value:99,unit:'kWh'},{id:'MD',name:'Definition',objectId:'A',date:'2026-12-29',isDefinition:true}];
  const jobs=[{id:'JA',title:'Leuchte',objectId:'A',date:'2026-12-29',categories:['Schadensmeldung'],note:'defekt',status:'Offen',priority:'Normal',photos:[]},{id:'JB',title:'Fremder Schaden',objectId:'B',date:'2026-12-29',categories:['Schadensmeldung'],photos:[]}];
  const reports=[{kind:'request',category:'Schaden',objectId:'A',id:'RA',assignee:'person@example.test',createdOn:'2026-12-29',title:'Tür beschädigt',photos:[]},{kind:'request',category:'Schaden',objectId:'A',id:'RF',assignee:'andere@example.test',createdOn:'2026-12-29',title:'Andere Meldung',photos:[]},{kind:'request',category:'Schaden',objectId:'B',id:'RB',assignee:'person@example.test',createdOn:'2026-12-29',title:'Gesperrte Meldung',photos:[]}];
@@ -33,7 +33,7 @@ test('custom company signature overrides default once in all template types incl
  const {ctx}=fixture({custom:'Viele Grüße\nMuster-Team'});
  for(const [type,recordId] of [['general',''],['damage','JA'],['damage','wf:RA']]){
   const d={type,recordId,objectId:'A'};ctx.prepareEmail(d);
-  assert.equal(d.recipient,'kontakt@example.test');assert.match(d.body,/Guten Tag Frau Test,/);assert.match(d.body,/Viele Grüße\nMuster-Team$/);
+  assert.equal(d.recipient,type==='general'?'kontakt@example.test':'technik@example.test');assert.match(d.body,type==='general'?/Guten Tag Frau Test,/:/Guten Tag,/);assert.match(d.body,/Viele Grüße\nMuster-Team$/);
   assert.equal(d.body.split('Muster-Team').length,2);
   if(recordId==='wf:RA')assert.match(d.body,/Tür beschädigt/);
  }
@@ -55,7 +55,7 @@ test('same compose dialog prefills, preserves edited message until template repl
  const f=fixture({admin:false,logo:'data:image/jpeg;base64,/9j/2Q=='}),{ctx}=f;ctx.composeEmail('A');
  const form=f.form(),el=form.elements;
  assert.match(f.dialog().body,/Vorlage \(Deutsch\)/);assert.equal(el.recipient.value,'kontakt@example.test');
- el.type.value='meter';el.type.onchange();assert.equal(f.pdfs.length,1);assert.equal(f.pdfs[0][0],'A');assert.equal(f.pdfs[0][1],'2026-12');assert.equal(f.pdfs[0][2].locked,true);assert.equal(f.pdfs[0][2].preferredScope,'year');assert.equal(el.type.value,'general');
+ assert.doesNotMatch(f.dialog().body,/<option value="meter"/);
  el.body.value='Eigener Entwurf';el.type.value='damage';el.type.onchange();assert.equal(el.type.value,'general');assert.equal(el.body.value,'Eigener Entwurf');
  f.confirm(true);el.type.value='damage';el.type.onchange();el.record.value='wf:RA';el.record.onchange();assert.match(el.body.value,/Tür beschädigt/);
  await form.onsubmit({preventDefault(){}});assert.equal(f.sent.length,1);assert.equal(f.copied.length,1);
