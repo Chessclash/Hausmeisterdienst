@@ -21,5 +21,8 @@ jobs:
       - run: npm install --no-save playwright firebase firebase-tools @firebase/rules-unit-testing
       - run: npx playwright install --with-deps chromium
       - run: |
-          for f in tests/*.browser.cjs; do node "$f" || exit 1; done
-      - run: npx firebase emulators:exec --project demo-hausmeister-167 --only firestore "node tests/firebase-16.7.emulator.cjs"
+          failed=0
+          for f in tests/*.browser.cjs; do echo "=== $f"; node "$f" || failed=1; done
+          exit "$failed"
+      - if: ${{ !cancelled() }}
+        run: npx firebase emulators:exec --project demo-hausmeister-167 --only firestore "node tests/firebase-16.7.emulator.cjs"
