@@ -8,6 +8,14 @@ const dictionary={
  'Reinigungsmittel':['Cleaning products','مواد التنظيف'],'Besen':['Broom','مكنسة'],'Müllschippe':['Dustpan','مجراف الزبل'],'Mülltüten 120 l':['Bin bags 120 L','ميكات الزبل 120 لتر'],'Mülltüten 60 l':['Bin bags 60 L','ميكات الزبل 60 لتر'],'Batterien':['Batteries','بطاريات'],'Akku':['Rechargeable battery','بطارية كتشارجا'],'Rasenmäher':['Lawn mower','ماكينة قطع العشب'],'Max. 4 Fotos':['Max. 4 photos','حتى لـ 4 تصاور'],'Synchronisierung läuft …':['Syncing …','كنزامنو …'],'Mit der Cloud synchronisiert.':['Synced with cloud.','تزامن مع السحابة.'],'Keine Internetverbindung.':['No internet connection.','ما كاينش الإنترنت.'],'Gespeichert':['Saved','تسجل'],'Checkliste':['Checklist','لائحة الخدمة'],'Auftrag':['Job','الخدمة'],'Objekte':['Properties','الأماكن'],'Abmelden':['Sign out','خرج']
 };
 Object.assign(dictionary,{
+ 'Verwaltungskontakt nicht hinterlegt':['Management contact not configured','الإيميل ديال الإدارة ما مسجلش'],
+ 'Technik / Schadensmeldung':['Technical issue / damage report','مشكل تقني / بلاغ ضرر'],
+ 'Bitte ein einzelnes Objekt für den E-Mail-Versand auswählen.':['Choose one property for email.','اختار غير عقار واحد للإيميل.'],
+ 'PDF teilen (ohne Empfänger)':['Share PDF (without recipient)','شارك PDF بلا عنوان المستلم'],
+ '1. PDF speichern · 2. E-Mail öffnen':['1. Save PDF · 2. Open email','1. حفظ PDF · 2. حل الإيميل'],
+ 'Optional: PDF über das Teilen-Menü anhängen. Der Empfänger wird dort nicht übernommen.':['Optional: attach the PDF via sharing. The recipient is not transferred.','اختياري: شارك PDF كمرفق. عنوان المستلم ما كيتنقلش.']
+});
+Object.assign(dictionary,{
  'PDF / E-Mail':['PDF / Email','PDF / الإيميل'],
  'Zählerprotokoll erstellen':['Create meter report','وجد تقرير العدادات'],
  'Objekt auswählen':['Choose property','اختار المكان'],

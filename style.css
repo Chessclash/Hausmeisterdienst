@@ -657,3 +657,15 @@ button.wf-object{text-align:start;display:flex;flex-direction:row;align-items:ce
 .email-compose-controls{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;width:100%}
 .email-compose-controls .btn{min-height:44px;white-space:normal}
 @media(max-width:600px){.email-compose-controls .btn{flex:1 1 40%}.email-compose-controls .btn.primary{flex-basis:100%}}
+
+/* 16.7 / compact purpose contacts and conflict decisions */
+.purpose-contacts{min-width:0;border:1px solid var(--border,#b8c5cb);border-radius:12px;padding:12px;margin:12px 0}
+.purpose-contacts legend{font-weight:700;padding:0 6px}
+.conflict-field,.test-candidate{border:1px solid var(--border,#b8c5cb);border-radius:12px;padding:12px;margin:10px 0;overflow-wrap:anywhere}
+.conflict-field label{display:flex;align-items:flex-start;gap:8px;min-height:44px;padding:8px 0}
+.conflict-field input{flex:0 0 auto;min-height:20px;min-width:20px}
+.center-compact-facts dd,.object-mail-recipient,.wf-admin-row .wf-grow,.workbody{min-width:0;overflow-wrap:anywhere}
+.wf-rights{margin:8px 0;padding-inline-start:20px;line-height:1.55}
+.wf-form label,.wf-field,.center-tabs button{min-width:0;overflow-wrap:anywhere}
+@media(max-width:480px){.center-tabs button{white-space:normal;min-height:44px}.object-mail-contact{flex-wrap:wrap}.object-mail-btn{min-height:44px}.modalfoot .btn{min-height:44px}.wf-nav small{white-space:normal;overflow-wrap:anywhere}.center-header>.btn{margin-top:8px}}
+@media(prefers-reduced-motion:reduce){.modalbody,.workspace{scroll-behavior:auto!important}}

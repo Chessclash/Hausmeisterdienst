@@ -10,9 +10,24 @@ const readyConfig=['apiKey','authDomain','projectId','appId'].every(k=>typeof cf
 const kinds=['jobs','objects','materials','meters','employees'];
 const clone=x=>JSON.parse(JSON.stringify(x));
 const stable=x=>x===null||typeof x!=='object'?JSON.stringify(x):Array.isArray(x)?'['+x.map(stable).join(',')+']':'{'+Object.keys(x).sort().filter(k=>x[k]!==undefined).map(k=>JSON.stringify(k)+':'+stable(x[k])).join(',')+'}';
-function flatten(s){const out=new Map();for(const kind of kinds)for(const item of s[kind]||[]){if(!/^[A-Za-z0-9_-]{1,100}$/.test(item.id))throw Error('Ungültige Datensatz-ID.');const id=kind+'_'+item.id;if(out.has(id))throw Error('Doppelte Datensatz-ID.');out.set(id,{kind,id:item.id,payload:stable(item)})}out.set('company_profile',{kind:'company',id:'profile',payload:stable(s.company)});return out;}
+function flatten(s){const out=new Map();for(const kind of kinds)for(const item of s[kind]||[]){if(!/^[A-Za-z0-9_-]{1,100}$/.test(item.id))throw Error('Ungültige Datensatz-ID.');const id=kind+'_'+item.id;if(out.has(id))throw Error('Doppelte Datensatz-ID.');out.set(id,{kind,id:item.id,payload:stable(item)})}for(const [id,address] of Object.entries(s.privateContacts||{})){if(!/^[A-Za-z0-9_-]{1,100}$/.test(id)||!validEmail(address))throw Error('Ungültiger Rechnungskontakt.');out.set('billing_'+id,{kind:'billing',id,payload:stable({id,address})});}out.set('company_profile',{kind:'company',id:'profile',payload:stable(s.company)});return out;}
 function changes(old,next){const out=[];for(const [key,data] of next){if(old.get(key)?.payload!==data.payload)out.push({key,data})}for(const [key] of old)if(!next.has(key))out.push({key,data:null});return out;}
-function parseRecords(rows){const out={jobs:[],objects:[],materials:[],meters:[],employees:[],company:{},prefs:{}};for(const [key,r] of rows){const data=r.payload;if(!data||typeof data!=='object'||Array.isArray(data))throw Error('Ungültiger Cloud-Datensatz.');if(r.kind==='company'&&key==='company_profile')out.company=data;else if(kinds.includes(r.kind)&&key===r.kind+'_'+r.id&&data.id===r.id)out[r.kind].push(data);else throw Error('Unbekannter Cloud-Datensatz.');}return out;}
+const STRUCTURAL=new Set(['id','objectId','assignee','date','cycleStart','cycleDue','ruleIndex','visitGroup','repeat','previousId','nextId','status','completedOn','completedBy','categories','checklist','photos','serial','meterKey','value','period','isDefinition','turnus','allowedDates','fixed']);
+function patchPayload(before,target,actual,choices={}){
+ const keys=new Set([...Object.keys(before),...Object.keys(target),...Object.keys(actual)]), changed=[], remoteChanged=[], conflicts=[], merged={...actual};
+ for(const k of keys){if(stable(before[k])!==stable(target[k]))changed.push(k);if(stable(before[k])!==stable(actual[k]))remoteChanged.push(k);}
+ for(const k of changed){
+  if(remoteChanged.includes(k)&&stable(target[k])!==stable(actual[k])){
+   if(!STRUCTURAL.has(k)&&choices[k]?.actual===stable(actual[k])&&['mine','cloud'].includes(choices[k].choice)){if(choices[k].choice==='cloud')continue;}
+   else{conflicts.push(k);continue;}
+  }
+  if(target[k]===undefined)delete merged[k];else merged[k]=target[k];
+ }
+ // Related planning/completion and meter identity changes are deliberately not auto-merged.
+ if(changed.some(k=>STRUCTURAL.has(k))&&remoteChanged.some(k=>STRUCTURAL.has(k)&&!changed.includes(k)))conflicts.push(...remoteChanged.filter(k=>STRUCTURAL.has(k)&&!changed.includes(k)));
+ return {merged,conflicts:[...new Set(conflicts)]};
+}
+function parseRecords(rows){const out={jobs:[],objects:[],materials:[],meters:[],employees:[],company:{},privateContacts:{},prefs:{}};for(const [key,r] of rows){const data=r.payload;if(!data||typeof data!=='object'||Array.isArray(data))throw Error('Ungültiger Cloud-Datensatz.');if(r.kind==='billing'&&key==='billing_'+r.id&&data.id===r.id&&validEmail(data.address))out.privateContacts[r.id]=data.address;else if(r.kind==='company'&&key==='company_profile')out.company=data;else if(kinds.includes(r.kind)&&key===r.kind+'_'+r.id&&data.id===r.id)out[r.kind].push(data);else throw Error('Unbekannter Cloud-Datensatz.');}return out;}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const email=s=>String(s||'').trim().toLowerCase();
 const validEmail=s=>/^[^\s/@]+@[^\s/@]+\.[^\s/@]+$/.test(s)&&s.length<=254;
@@ -65,7 +80,7 @@ async function drain(){
 async function retryQueue(){if(!current||!navigator.onLine||pending||draining||failure)return;queueIssue='';refreshUser(current);}
 async function discardQueue(){if(!queueReady||pending||draining||failure||!queue.entries.length)return;if(!confirm(tr('Alle lokal wartenden Änderungen auf diesem Gerät endgültig verwerfen?','Permanently discard all pending changes on this device?','تمسح نهائيا التغييرات اللي باقية فهاد الجهاز؟')))return;try{queue=await O.replace(queueKey,queue.seq,[]);queueHold=false;queueIssue='';refreshUser(current);}catch{adapter.notify(tr('Gerätespeicher nicht verfügbar.','Device storage unavailable.','ذاكرة الجهاز ما خداماش.'));}}
 async function logout(){if(pending||workflowPending||draining)return;if(failure&&!confirm(tr('Der nicht gespeicherte Entwurf geht beim Abmelden verloren. Trotzdem abmelden?','The unsaved draft will be lost on sign out. Continue?','المسودة غادي تضيع إلا خرجتي. تكمل؟')))return;if(queue?.entries.length&&!confirm(tr('Es warten lokale Änderungen. Beim Abmelden werden sie auf diesem Gerät verworfen. Trotzdem abmelden?','Pending changes will be discarded on sign out. Continue?','كاينين تغييرات باقية. إلا خرجتي غادي يتمسحو. تكمل؟')))return;if(queue?.entries.length){try{queue=await O.replace(queueKey,queue.seq,[]);}catch{return adapter.notify(tr('Lokale Entwürfe konnten nicht entfernt werden.','Could not remove local drafts.','ما قدرناش نمسحو المسودات.'));}}return A.signOut(auth);}
-function errorText(err){const c=err?.code||'';if(role!=='admin'&&root.Workflow?.language?.()&&root.Workflow.language()!=='de')return tr('Zugriff oder Verbindung prüfen.','Check access or connection.','راجع الصلاحيات ولا الاتصال.');if(c.includes('permission-denied'))return 'Zugriff verweigert. Bitte Berechtigung und Firestore-Regeln prüfen.';if(c.includes('unavailable')||c.includes('network-request-failed'))return 'Keine Verbindung zur Cloud. Bitte Internetverbindung prüfen.';if(c.includes('invalid-credential')||c.includes('wrong-password')||c.includes('user-not-found'))return 'E-Mail oder Passwort ist falsch.';if(c.includes('email-already-in-use'))return 'Dieses Konto existiert bereits. Bitte anmelden.';if(c.includes('weak-password'))return 'Das Passwort ist zu schwach.';return err?.message||'Unbekannter Fehler.';}
+function errorText(err){const c=err?.code||'';if(role!=='admin'&&root.Workflow?.language?.()&&root.Workflow.language()!=='de')return tr('Zugriff oder Verbindung prüfen.','Check access or connection.','راجع الصلاحيات ولا الاتصال.');if(c.includes('permission-denied'))return 'Zugriff verweigert. Bitte Berechtigung und Firestore-Regeln prüfen.';if(c.includes('unavailable')||c.includes('network-request-failed'))return 'Keine Verbindung zur Cloud. Bitte Internetverbindung prüfen.';if(c.includes('invalid-credential')||c.includes('wrong-password')||c.includes('user-not-found'))return 'E-Mail oder Passwort ist falsch.';if(c.includes('email-already-in-use'))return 'Dieses Konto existiert bereits. Bitte anmelden.';if(c.includes('api-key-not-valid')||c.includes('invalid-api-key'))return 'Firebase-Konfiguration ungültig. Bitte Verwaltung informieren.';if(c.includes('too-many-requests'))return 'Zu viele Versuche. Bitte später erneut versuchen.';if(c.includes('weak-password'))return 'Das Passwort ist zu schwach.';return err?.message||'Unbekannter Fehler.';}
 function gate(title,body){mode='gate';by('app').hidden=true;by('app').inert=true;const m=by('modal');if(m?.open)m.close();if(m)m.innerHTML='';by('cloud-gate').hidden=false;by('cloud-gate').innerHTML='<div class="cloud-login"><div class="cloud-brand">Auftrag / Objekt</div><h1>'+esc(title)+'</h1>'+body+'</div>'}
 function canReloadForUpdate(){
  if(pending||workflowPending||draining||failure||queueHold||queue?.entries.length||deferred||adapter?.isEditing()||by('modal')?.open)return false;
@@ -74,7 +89,8 @@ function canReloadForUpdate(){
  return !!(mode==='gate'&&f?.elements?.email&&f?.elements?.password&&!f.querySelector('button')?.disabled&&!f.elements.email.value&&!f.elements.password.value);
 }
 function gateMessage(s){const el=by('cloud-message');if(el)el.textContent=s}
-function showAuth(signup=false){gate(signup?'Konto erstellen':'Anmelden','<p>Gemeinsamer Unternehmens-Arbeitsbereich</p><form id="cloud-auth-form"><label for="cloud-email">E-Mail</label><input id="cloud-email" type="email" name="email" class="field" required autocomplete="email"><label for="cloud-password">Passwort</label><input id="cloud-password" name="password" type="password" class="field" minlength="6" required autocomplete="'+(signup?'new-password':'current-password')+'"><button class="btn primary" type="submit">'+(signup?'Registrieren':'Anmelden')+'</button></form><p id="cloud-message" class="cloud-message" role="status"></p><div class="cloud-links"><button class="btn" id="cloud-switch">'+(signup?'Bereits ein Konto?':'Konto erstellen')+'</button><button class="btn" id="cloud-reset">Passwort zurücksetzen</button></div><p class="sub">Nur freigeschaltete, bestätigte E-Mail-Adressen können Unternehmensdaten sehen.</p>'+(root.AppRelease?.panel('de',true)||''));
+function showAuth(signup=false){gate(signup?'Konto erstellen':'Anmelden','<p>Gemeinsamer Unternehmens-Arbeitsbereich</p><form id="cloud-auth-form"><label for="cloud-email">E-Mail</label><input id="cloud-email" type="email" name="email" class="field" required autocomplete="email"><label for="cloud-password">Passwort</label><input id="cloud-password" name="password" type="password" class="field" minlength="6" required autocomplete="'+(signup?'new-password':'current-password')+'"><button class="btn primary" type="submit">'+(signup?'Registrieren':'Anmelden')+'</button><button type="button" class="btn small" id="cloud-password-toggle" aria-controls="cloud-password" aria-pressed="false">Passwort anzeigen</button></form><p id="cloud-message" class="cloud-message" role="status"></p><div class="cloud-links"><button class="btn" id="cloud-switch">'+(signup?'Bereits ein Konto?':'Konto erstellen')+'</button><button class="btn" id="cloud-reset">Passwort zurücksetzen</button></div><p class="sub">Nur freigeschaltete, bestätigte E-Mail-Adressen können Unternehmensdaten sehen.</p>'+(root.AppRelease?.panel('de',true)||''));
+ by('cloud-password-toggle').onclick=()=>{const p=by('cloud-password'),b=by('cloud-password-toggle'),show=p.type==='password';p.type=show?'text':'password';b.setAttribute('aria-pressed',String(show));b.textContent=show?'Passwort ausblenden':'Passwort anzeigen';};
  by('cloud-switch').onclick=()=>showAuth(!signup);by('cloud-reset').onclick=async()=>{const v=email(by('cloud-email').value);if(!validEmail(v)){gateMessage('Bitte zuerst die E-Mail-Adresse eingeben.');return}try{await A.sendPasswordResetEmail(auth,v);gateMessage('Wenn das Konto existiert, wurde eine E-Mail zum Zurücksetzen angefordert.')}catch(err){gateMessage(errorText(err))}};
  by('cloud-auth-form').onsubmit=async ev=>{ev.preventDefault();const f=ev.target,submit=f.querySelector('button');submit.disabled=true;const v=email(f.elements.email.value);try{if(signup){const u=await A.createUserWithEmailAndPassword(auth,v,f.elements.password.value);await A.sendEmailVerification(u.user);await refreshUser(u.user)}else{await A.signInWithEmailAndPassword(auth,v,f.elements.password.value)}}catch(err){gateMessage(errorText(err));submit.disabled=false}};
 }
@@ -91,10 +107,10 @@ function normalizeAccess(data){const temporary={};for(const [id,t] of Object.ent
 function activeIds(a=access,now=Date.now()){return [...new Set([...a.objectIds,...Object.keys(a.temporary).filter(id=>a.temporary[id]>now)])].sort()}
 function allowed(id){return role==='admin'||activeIds().includes(id)}
 function can(k){return !configured||role==='admin'||access.permissions[k]===true}
-function stopRecords(){root.TeamChat?.reset?.();for(const unsub of chatBG)unsub();chatBG=[];chatContacts=[];chatBadge=0;chatSeenThreads=new Map();chatIncoming=[];chatReady=false;draining=false;stopWorkflow();if(recordStop)recordStop();recordStop=null;clearTimeout(expiryTimer);expiryTimer=null;scopeStamp++;querySpecs=[];recordsReady=false;connected=false;remote=new Map();base=new Map();versions=new Map();pending=false;deferred=false;failure=null;by('cloud-busy').hidden=true;if(by('modal'))by('modal').inert=false;}
+function stopRecords(){root.TeamChat?.reset?.();for(const unsub of chatBG)unsub();chatBG=[];chatContacts=[];chatBadge=0;chatSeenThreads=new Map();chatIncoming=[];chatReady=false;draining=false;stopWorkflow();if(recordStop)recordStop();recordStop=null;clearTimeout(expiryTimer);expiryTimer=null;scopeStamp++;querySpecs=[];recordsReady=false;connected=false;remote=new Map();base=new Map();versions=new Map();pending=false;deferred=false;failure=null;failureConflicts=[];resolution={};by('cloud-busy').hidden=true;if(by('modal'))by('modal').inert=false;}
 function stop(){clearTimeout(offlineTimer);if(memberStop)memberStop();memberStop=null;stopRecords();role='';scopeKey='';access={objectIds:[],temporary:{},permissions:{}};}
 function clearShared(){const m=by('modal');if(m?.open)m.close();if(m)m.innerHTML='';by('app').hidden=true;by('app').inert=true;adapter.clear();}
-function queries(ids){const col=F.collection(db,'records');if(role==='admin')return [col];const q=(kind,field,id)=>F.query(col,F.where('kind','==',kind),F.where(field,'==',id));return [q('company','id','profile'),...ids.flatMap(id=>[q('objects','id',id),q('jobs','payload.objectId',id),q('meters','payload.objectId',id)])];}
+function queries(ids){const col=F.collection(db,'records');if(role==='admin')return [col,F.collection(db,'private_contacts')];const q=(kind,field,id)=>F.query(col,F.where('kind','==',kind),F.where(field,'==',id));return [q('company','id','profile'),...ids.flatMap(id=>[q('objects','id',id),q('jobs','payload.objectId',id),q('meters','payload.objectId',id)])];}
 const combine=maps=>new Map(maps.flatMap(m=>[...m]));
 const rows=s=>new Map(s.docs.map(d=>[d.id,d.data()]));
 async function readScoped(){return combine(await Promise.all(querySpecs.map(async q=>rows(await F.getDocsFromServer(q)))));}
@@ -162,23 +178,23 @@ function canAction(a){
 function filterUI(host){if(!configured||role==='admin'||!host)return;for(const e of host.querySelectorAll('[data-nav],[data-action]'))if(e.dataset.nav?!canNav(e.dataset.nav):!canAction(e.dataset.action))e.hidden=true;if(!can('plan'))for(const e of host.querySelectorAll('[data-drag-type]')){e.removeAttribute('data-drag-type');e.querySelector('.drag-handle')?.remove();}if(!can('jobs')&&!can('plan'))for(const e of host.querySelectorAll('[data-check-job],#visitform input,[form="visitform"]'))e.disabled=true;}
 function setBusy(x){pending=x;by('app').inert=x;if(by('modal'))by('modal').inert=x;const overlay=by('cloud-busy');overlay.hidden=!x;if(x)overlay.textContent=tr('Änderungen werden synchronisiert …','Syncing changes …','كنزامنو التغييرات …');decorate();}
 function saveRecovery(s,name='Auftrag-Objekt-nicht-synchronisiert.json'){const blob=new Blob([JSON.stringify(s,null,2)],{type:'application/json'}),a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1500)}
-let failureMessage='';
+let failureMessage='',failureConflicts=[],resolution={};
 function failureDialog(){
  if(!failure)return;
- adapter.modal(tr('Änderung nicht gespeichert','Change not saved','التغيير ما تسجلش'),'<p>'+esc(failureMessage)+'</p><p>'+esc(tr('Der Entwurf ist gesichert, solange diese Sitzung geöffnet bleibt. Erneut versuchen prüft die ursprünglichen Cloud-Versionen. Du kannst den Entwurf auch herunterladen oder mit dem aktuellen Stand weiterarbeiten.','The draft is retained while this session stays open. Retry checks the original cloud revisions. You can also download the draft or continue with current data.','المسودة باقية مادام هاد الجلسة محلولة. عاود حاول كيراجع النسخ الأصلية. تقدر تحمل المسودة ولا تكمل بالبيانات الحالية.'))+'</p><div class="stack"><button class="btn primary" id="cloud-retry-draft">'+esc(tr('Erneut versuchen','Retry','عاود حاول'))+'</button><button class="btn" id="cloud-recovery">'+esc(tr('Entwurf herunterladen','Download draft','حمل المسودة'))+'</button><button class="btn" id="cloud-reload">'+esc(tr('Aktuellen Stand laden','Load current data','حمل البيانات الحالية'))+'</button></div>');
+ adapter.modal(tr('Änderung nicht gespeichert','Change not saved','التغيير ما تسجلش'),'<p>'+esc(failureMessage)+'</p>'+failureConflicts.map(c=>'<div class="conflict-field"><strong>'+esc(c.label)+'</strong><p>'+esc(c.key)+'</p>'+(c.resolvable?'<label><input type="radio" name="conflict-'+esc(c.index)+'" value="mine"> '+esc(tr('Meine Änderung','My change','التغيير ديالي'))+': '+esc(c.mine)+'</label><label><input type="radio" name="conflict-'+esc(c.index)+'" value="cloud"> '+esc(tr('Cloud-Stand','Cloud value','بيانات السحابة'))+': '+esc(c.cloud)+'</label>':'<p class="sub">Verknüpfte Planungs- oder Dokumentationsdaten: bitte Entwurf sichern und manuell abgleichen.</p>')+'</div>').join('')+'<p>'+esc(tr('Der Entwurf ist gesichert, solange diese Sitzung geöffnet bleibt. Erneut versuchen prüft die ursprünglichen Cloud-Versionen. Du kannst den Entwurf auch herunterladen oder mit dem aktuellen Stand weiterarbeiten.','The draft is retained while this session stays open. Retry checks the original cloud revisions. You can also download the draft or continue with current data.','المسودة باقية مادام هاد الجلسة محلولة. عاود حاول كيراجع النسخ الأصلية. تقدر تحمل المسودة ولا تكمل بالبيانات الحالية.'))+'</p><div class="stack"><button class="btn primary" id="cloud-retry-draft">'+esc(tr('Erneut versuchen','Retry','عاود حاول'))+'</button><button class="btn" id="cloud-recovery">'+esc(tr('Entwurf herunterladen','Download draft','حمل المسودة'))+'</button><button class="btn" id="cloud-reload">'+esc(tr('Aktuellen Stand laden','Load current data','حمل البيانات الحالية'))+'</button></div>');
  by('cloud-recovery').onclick=()=>saveRecovery(failure);
- by('cloud-retry-draft').onclick=()=>{if(!failure||pending||workflowPending||queueHold||!current)return;const draft=failure;failure=null;by('modal')?.close();write(draft);};
+ by('cloud-retry-draft').onclick=()=>{if(!failure||pending||workflowPending||queueHold||!current)return;const draft=failure;const next={};for(const c of failureConflicts){if(!c.resolvable){adapter.notify('Bitte Entwurf sichern und den Konflikt manuell abgleichen.');return;}const choice=by('modal').querySelector('input[name="conflict-'+c.index+'"]:checked')?.value;if(!choice){adapter.notify('Bitte für jedes Feld eine Entscheidung treffen.');return;}(next[c.record]??={})[c.key]={choice,actual:c.actual};}resolution=next;failure=null;by('modal')?.close();write(draft);};
  by('cloud-reload').onclick=()=>{if(confirm(tr('Nicht gespeicherten Entwurf verwerfen und aktuellen Stand laden?','Discard unsaved draft and load current data?','تمسح المسودة وتحمل البيانات الحالية؟')))refreshUser(auth.currentUser);};
 }
 function showFailure(err,s){
- setBusy(false);failure=clone(s);failureMessage=errorText(err);
+ setBusy(false);failure=clone(s);failureMessage=errorText(err);failureConflicts=err.conflictFields||[];resolution={};
  // Keep the original revision baseline for conflict-safe retry, but restore
  // the authoritative visible state instead of hiding the entire app.
  if(connected){adapter.set(adapter.normalize({...parseRecords(remote),prefs:adapter.prefs()}));decorate();failureDialog();}
  else{gate(tr('Änderung nicht gespeichert','Change not saved','التغيير ما تسجلش'),'<p>'+esc(failureMessage)+'</p><button class="btn" id="cloud-recovery">'+esc(tr('Entwurf herunterladen','Download draft','حمل المسودة'))+'</button>');by('cloud-recovery').onclick=()=>saveRecovery(failure);}
 }
-function checkWrite(s){const n=flatten(s),diff=changes(base,n);for(const d of diff){if(d.data&&new TextEncoder().encode(d.data.payload).length>800000)throw Error('Ein Datensatz ist zu groß. Bitte weniger bzw. kleinere Fotos verwenden.');if(role!=='admin'){if(!d.data||!['jobs','meters'].includes(d.data.kind))throw Error('Nur die Geschäftsleitung darf diese Änderung durchführen.');const p=JSON.parse(d.data.payload),old=versions.get(d.key)?.payload;if(!allowed(p.objectId)||(old&&old.objectId!==p.objectId))throw Error('Dieses Objekt ist nicht freigegeben.');if(d.data.kind==='meters'&&!can('meters'))throw Error('Keine Freigabe zur Zählerbearbeitung.');if(d.data.kind==='jobs'&&!can('plan')&&!can('jobs')&&!(can('damage')&&p.categories?.length===1&&p.categories[0]==='Schadensmeldung'))throw Error('Keine Bearbeitungsfreigabe.');if(old){const raw={...old},prior=JSON.parse(base.get(d.key).payload);for(const k of new Set([...Object.keys(p),...Object.keys(prior)])){if(stable(p[k])!==stable(prior[k])){if(p[k]===undefined)delete raw[k];else raw[k]=p[k]}}d.data.payload=stable(raw);}}}if(diff.length>100||diff.reduce((n,d)=>n+(d.data?new TextEncoder().encode(d.data.payload).length:0),0)>5000000)throw Error('Zu viele oder zu große Änderungen auf einmal. Bitte in kleineren Schritten speichern.');return {n,diff};}
-function write(s){
+function checkWrite(s){const n=flatten(s),diff=changes(base,n);for(const d of diff){if(d.data&&new TextEncoder().encode(d.data.payload).length>800000)throw Error('Ein Datensatz ist zu groß. Bitte weniger bzw. kleinere Fotos verwenden.');if(role!=='admin'){if(!d.data||!['jobs','meters'].includes(d.data.kind))throw Error('Nur die Geschäftsleitung darf diese Änderung durchführen.');const p=JSON.parse(d.data.payload),old=versions.get(d.key)?.payload;if(!allowed(p.objectId)||(old&&old.objectId!==p.objectId))throw Error('Dieses Objekt ist nicht freigegeben.');if(d.data.kind==='meters'&&!can('meters'))throw Error('Keine Freigabe zur Zählerbearbeitung.');if(d.data.kind==='jobs'&&!can('plan')&&!can('jobs')&&!(can('damage')&&p.categories?.length===1&&p.categories[0]==='Schadensmeldung'))throw Error('Keine Bearbeitungsfreigabe.');}const old=d.data&&versions.get(d.key)?.payload,p=d.data&&JSON.parse(d.data.payload);if(old&&base.has(d.key)){const raw={...old},prior=JSON.parse(base.get(d.key).payload);for(const k of new Set([...Object.keys(p),...Object.keys(prior)])){if(stable(p[k])!==stable(prior[k])){if(p[k]===undefined)delete raw[k];else raw[k]=p[k]}}d.data.payload=stable(raw);}}if(diff.length>100||diff.reduce((n,d)=>n+(d.data?new TextEncoder().encode(d.data.payload).length:0),0)>5000000)throw Error('Zu viele oder zu große Änderungen auf einmal. Bitte in kleineren Schritten speichern.');return {n,diff};}
+function write(s,message=''){
  if(!configured)return false;if(failure&&connected){adapter.set(adapter.normalize({...parseRecords(remote),prefs:adapter.prefs()}));failureDialog();return false;}if(!connected||pending||workflowPending||!current||queueHold){if(connected&&queueHold){adapter.set(adapter.normalize({...parseRecords(remote),prefs:adapter.prefs()}));}adapter.notify(tr('Änderung nicht gespeichert.','Change not saved.','التغيير ما تسجلش.'));return false}
  const snapshot=clone(s);if(!navigator.onLine&&!offlineActive()){showFailure(Error('Keine Internetverbindung.'),snapshot);return false}let diff;try{diff=checkWrite(snapshot).diff;}catch(err){showFailure(err,snapshot);return false}
  if(!diff.length){adapter.savePrefs(snapshot.prefs);return true;}
@@ -186,9 +202,34 @@ function write(s){
 
  const expected=new Map(versions),stamp=generation,scope=scopeStamp,uid=current.uid,mail=email(current.email);setBusy(true);
  (async()=>{let committed=false;try{
-  await F.runTransaction(db,async tx=>{const refs=diff.map(d=>F.doc(db,'records',d.key));const snaps=await Promise.all(refs.map(r=>tx.get(r)));for(let i=0;i<diff.length;i++){const actual=snaps[i].exists()?snaps[i].data():undefined,prev=expected.get(diff[i].key);if(actual?.revision!==prev?.revision||(actual&&prev&&actual.updatedAt?.isEqual&&!actual.updatedAt.isEqual(prev.updatedAt)))throw Error('Ein anderer Mitarbeitender hat denselben Datensatz geändert.');}for(let i=0;i<diff.length;i++){const d=diff[i];if(d.data)tx.set(refs[i],{...d.data,payload:JSON.parse(d.data.payload),revision:(expected.get(d.key)?.revision||0)+1,updatedBy:uid,updatedEmail:mail,updatedAt:F.serverTimestamp()});else tx.delete(refs[i]);}});
-  committed=true;if(stamp!==generation||scope!==scopeStamp||!role)return;
-  adapter.savePrefs(snapshot.prefs);const latest=await readScoped();if(stamp!==generation||scope!==scopeStamp||!role)return;setBusy(false);if(by('modal')?.open)by('modal').close();applyRemote(latest);adapter.notify(tr('Mit der Cloud synchronisiert.','Synced with cloud.','تزامن مع السحابة.'));
+  let saved;
+  await F.runTransaction(db,async tx=>{
+   const refs=diff.map(d=>F.doc(db,d.key.startsWith('billing_')?'private_contacts':'records',d.key)),snaps=await Promise.all(refs.map(r=>tx.get(r))),planned=[],conflictFields=[];
+   for(let i=0;i<diff.length;i++){
+    const d=diff[i],actual=snaps[i].exists()?snaps[i].data():undefined,prev=expected.get(d.key),target=d.data&&JSON.parse(d.data.payload);
+    const changed=actual?.revision!==prev?.revision||(actual&&prev&&actual.updatedAt?.isEqual&&prev.updatedAt&&!actual.updatedAt.isEqual(prev.updatedAt));
+    let payload=target;
+    if(changed){
+     if(actual&&target&&actual.updatedBy===uid&&actual.updatedEmail===mail&&stable(actual.payload)===stable(target)){planned.push({key:d.key,data:actual,skip:true});continue;}
+     if(!actual||!prev||!target||actual.kind!==prev.kind||actual.id!==prev.id){conflictFields.push({record:d.key,key:'Datensatz',label:d.key,resolvable:false,index:conflictFields.length});continue;}
+     const result=patchPayload(prev.payload,target,actual.payload,resolution[d.key]);
+     if(result.conflicts.length){for(const key of result.conflicts){const short=v=>String(typeof v==='string'?v:stable(v)??'–').slice(0,300);conflictFields.push({record:d.key,key,label:target.title||target.name||d.key,mine:short(target[key]),cloud:short(actual.payload[key]),actual:stable(actual.payload[key]),resolvable:!STRUCTURAL.has(key),index:conflictFields.length});}continue;}
+     payload=result.merged;
+    }
+    const data=d.data?{...d.data,payload,revision:(actual?.revision||0)+1,updatedBy:uid,updatedEmail:mail,updatedAt:F.serverTimestamp()}:null;
+    planned.push({key:d.key,data,ref:refs[i]});
+   }
+   if(conflictFields.length)throw Object.assign(Error('Speicherkonflikt: Bitte die betroffenen Felder prüfen.'),{conflictFields});
+   for(const p of planned)if(!p.skip){if(p.data)tx.set(p.ref,p.data);else tx.delete(p.ref);}
+   saved=planned;
+  });
+  committed=true;resolution={};if(stamp!==generation||scope!==scopeStamp||!role)return;
+  // Listener snapshots are authoritative. Re-read only touched records is unnecessary:
+  // expose the acknowledged transaction immediately and retain newer listener revisions.
+  const latest=new Map(remote);
+  for(const p of saved){const seen=latest.get(p.key);if(p.data){if(!seen||seen.revision<p.data.revision){const {updatedAt,...data}=p.data;latest.set(p.key,data);}}else if(!seen||seen.revision<=expected.get(p.key)?.revision)latest.delete(p.key);}
+  adapter.savePrefs(snapshot.prefs);setBusy(false);if(by('modal')?.open)by('modal').close();applyRemote(latest);adapter.notify(message||tr('Mit der Cloud synchronisiert.','Synced with cloud.','تزامن مع السحابة.'));
+
  }catch(err){if(stamp===generation&&scope===scopeStamp&&role){if(committed){setBusy(false);blockError(Error('Änderung wurde gespeichert, aber der aktuelle Cloud-Stand konnte nicht geladen werden. Bitte erneut verbinden.'));}else showFailure(err,snapshot)}}})();return true;
 }
 
@@ -204,11 +245,7 @@ async function startWorkflow(ids,g,sc){
  workflowState='loading';
  try{
   await F.getDocFromServer(F.doc(db,'workflow_meta','access'));
-  let extra=false,planner=false,cancel=false,inventory=false,center=false;try{await F.getDocFromServer(F.doc(db,'workflow_meta','extra'));extra=true;}catch{}
-  try{await F.getDocFromServer(F.doc(db,'workflow_meta','planner'));planner=true;}catch{}
-  try{await F.getDocFromServer(F.doc(db,'workflow_meta','cancel_planning'));cancel=true;}catch{}
-  try{await F.getDocFromServer(F.doc(db,'workflow_meta','inventory'));inventory=true;}catch{}
-  try{await F.getDocFromServer(F.doc(db,'workflow_meta','object_center'));center=true;}catch{}
+  const [extra,planner,cancel,inventory,center]=await Promise.all(['extra','planner','cancel_planning','inventory','object_center'].map(key=>F.getDocFromServer(F.doc(db,'workflow_meta',key)).then(()=>true,()=>false)));
   if(g!==generation||sc!==scopeStamp)return;
   cancellationReady=cancel;inventoryReady=inventory;objectCenterReady=center;
   const col=F.collection(db,'workflows'),mine=email(current.email);
@@ -229,7 +266,7 @@ async function startWorkflow(ids,g,sc){
  }catch(err){if(g===generation&&sc===scopeStamp){if(role!=='admin'){blockError(err);return;}workflowState=err?.code==='permission-denied'?'rules':'error';workflowRefresh();}}
 }
 async function workflowMembers(){
- if(role!=='admin'||!workflowReady)throw Error('Keine Administratorfreigabe.');
+ if(role!=='admin'||!connected)throw Error('Keine Administratorfreigabe.');
  const g=generation,sc=scopeStamp, snap=await F.getDocsFromServer(F.collection(db,'members'));
  if(g!==generation||sc!==scopeStamp||role!=='admin')throw Error('Sitzung geändert.');
  return snap.docs.map(d=>{const a=normalizeAccess(d.data());return {email:d.id,name:a.name||d.id,role:a.role,objects:a.role==='admin'?objectOptions().map(o=>o.id):activeIds(a)};}).filter(m=>['member','lead','admin'].includes(m.role));
@@ -292,14 +329,14 @@ async function workflowSave(data,expected=0){
  try{
   if(role!=='admin'&&offlineEnabled&&queueReady){if(!navigator.onLine&&!offlineActive())throw Error('Offline');const old=workflowRows.get(data.id);if((old?.revision||0)!==expected)throw Error('offlineConflict');const item=O.item('workflows',data.id,old,data);setBusy(true);await append([item]);if(g!==generation||sc!==scopeStamp)throw Error('offlineAccess');workflowRows.set(data.id,{...data,revision:expected+1,updatedBy:uid,updatedEmail:mail});adapter.refresh();return 'queued';}
   if(!navigator.onLine)throw Error('Offline');
-  const ref=F.doc(db,'workflows',data.id);
+  const ref=F.doc(db,'workflows',data.id);let acceptedRevision=expected+1;
   await F.runTransaction(db,async tx=>{
    const snap=await tx.get(ref),old=snap.exists()?snap.data():null;
-   if((old?.revision||0)!==expected)throw Error('Dieser Eintrag wurde inzwischen geändert. Bitte erneut öffnen.');
+   if((old?.revision||0)!==expected){if(old&&old.updatedBy===uid&&old.updatedEmail===mail&&stable(workflowPlain(old))===stable(data)){acceptedRevision=old.revision;return;}throw Error('Dieser Eintrag wurde inzwischen geändert. Bitte erneut öffnen.');}
    tx.set(ref,{...data,revision:expected+1,updatedBy:uid,updatedEmail:mail,updatedAt:F.serverTimestamp()});
   });
   if(g!==generation||sc!==scopeStamp)throw Error('Sitzung geändert – bitte aktualisieren.');
-  const saved=workflowRows.get(data.id);if(!saved||saved.revision<=expected){workflowRows.set(data.id,{...data,revision:expected+1,updatedBy:uid,updatedEmail:mail});}
+  const saved=workflowRows.get(data.id);if(!saved||saved.revision<acceptedRevision){workflowRows.set(data.id,{...data,revision:acceptedRevision,updatedBy:uid,updatedEmail:mail});}
   adapter.notify(tr('Mit der Cloud synchronisiert.','Synced with cloud.','تزامن مع السحابة.'));
  }finally{if(g===generation&&sc===scopeStamp){workflowPending=false;if(pending)setBusy(false);scheduleDrain();}}
 }
@@ -318,7 +355,7 @@ function canCancelPlanning(collection,record){
  if(!record)return false;
  const a=role==='admin',mail=email(current?.email);
  if(collection==='records')return record.kind==='jobs'&&(a?untouchedCalendarJob(record.payload):untouchedTurnus(record.payload)&&cancellationReady&&allowed(record.payload.objectId)&&record.payload.assignee===mail&&(can('jobs')||can('plan')));
- return collection==='workflows'&&untouchedVisit(record)&&(a||(cancellationReady&&allowed(record.objectId)&&record.assignee===mail&&can('jobs')));
+ return collection==='workflows'&&((a&&record.kind==='assignment'&&record.status==='Offen'&&!record.photos?.length&&!record.note)||untouchedVisit(record))&&(a||(cancellationReady&&allowed(record.objectId)&&record.assignee===mail&&can('jobs')));
 }
 function workflowPlain(r){const {revision,updatedBy,updatedEmail,updatedAt,...data}=r;return data;}
 function cancelAvailability(){return !!(connected&&current&&navigator.onLine&&!pending&&!workflowPending&&!draining&&!failure&&!queueHold&&!queue?.entries.length);}
@@ -342,8 +379,8 @@ async function cancelPlanning(collection,ids){
   committed=true;
   if(g!==generation||sc!==scopeStamp)return;
   if(collection==='workflows')for(const k of keys)workflowRows.delete(k);
-  const latest=await readScoped();
-  if(g!==generation||sc!==scopeStamp)return;
+  const latest=new Map(remote);
+  if(collection==='records')for(let i=0;i<keys.length;i++){const seen=latest.get(keys[i]);if(!seen||seen.revision<=expected[i].revision)latest.delete(keys[i]);}
   if(by('modal')?.open)by('modal').close();
   setBusy(false);applyRemote(latest);
   adapter.notify(tr('Einsatz aus Kalender entfernt.','Visit removed from calendar.','تحيدات الزيارة من التقويم.'));
@@ -440,5 +477,5 @@ async function team(){if(!connected)return;const stamp=generation,sc=scopeStamp;
 async function start(a){adapter=a;if(!configured)return;localOriginal=adapter.localBackup();gate('Cloud-Verbindung','<p>Firebase wird geladen …</p>');if(!readyConfig){gate('Firebase noch nicht eingerichtet','<p>Bitte die Web-Konfiguration in firebase-config.js vollständig eintragen.</p>');return;}try{
  const version='13.5.1',baseUrl='https://www.gstatic.com/firebasejs/'+version+'/';const [I,AA,FF]=await Promise.all([import(baseUrl+'firebase-app.js'),import(baseUrl+'firebase-auth.js'),import(baseUrl+'firebase-firestore.js')]);A=AA;F=FF;const app=I.initializeApp(cfg);auth=A.getAuth(app);db=F.getFirestore(app);await A.setPersistence(auth,A.browserLocalPersistence);A.onAuthStateChanged(auth,u=>refreshUser(u));window.addEventListener('online',()=>{if(queue?.entries.length&&connected){queueIssue='';scheduleDrain();}else if(!connected||(!by('modal')?.open&&!adapter.isEditing()))reconnect();});window.addEventListener('offline',loss);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&current&&role!=='admin'){if(!navigator.onLine)loss();else if(!pending&&!workflowPending&&!draining&&!by('modal')?.open){if(queue?.entries.length)scheduleDrain();else reconnect();}}});by('modal').addEventListener('close',()=>{if(deferred&&!pending&&!failure&&connected&&!queue?.entries.length&&!adapter.isEditing())applyRemote(remote);scheduleDrain();});
  }catch(err){gate('Firebase konnte nicht geladen werden','<p>'+esc(errorText(err))+'</p><button class="btn primary" id="cloud-reload-page">Neu laden</button>');by('cloud-reload-page').onclick=()=>location.reload()}}
-root.Cloud={configured,start,canReloadForUpdate,write,decorate,memberForm,chatReady:()=>chatReady,chatBadge:()=>chatBadge,openChat,chatWatch,chatSend,chatSendMany,chatUnread,chatMarkThread,chatRead,chatReadState,chatReceipts,chatPending,workflowReady:()=>workflowReady,inventoryReady:()=>inventoryReady,plannerReady:()=>plannerReady,currentUid:()=>current?.uid||'',extraReady:()=>extraReady,workflowState:()=>workflowState,workflowData:()=>Array.from(workflowRows.values()).map(clone),objectCenterReady:()=>objectCenterReady,inventoryMove,objectTeam,workflowMembers,workflowSave,cancelPlanning,cancellationReady:()=>cancellationReady,canCancelPlanning,workflowPending:()=>workflowPending,logout,queueState,setOffline,retryQueue,discardQueue,discardQueueEntry,downloadQueueEntry,resumeSync:scheduleDrain,memberName:()=>access.name||email(current?.email),can,canAction,canNav,filterUI,allowed,canAdmin:()=>!configured||role==='admin',isPending:()=>pending,reportReady:()=>!configured||!!(connected&&current&&!pending&&!deferred&&!failure&&!queueHold&&!queue?.entries.length&&navigator.onLine!==false),hasLocalBackup:()=>!!localOriginal,exportLocal:()=>{if(localOriginal)saveRecovery(localOriginal)},hasRecords:()=>remote.size>0,lastEditor:(k,id)=>remote.get(k+'_'+id)?.updatedEmail||'',currentEmail:()=>current?.email||'',get role(){return role},_test:{flatten,changes,parseRecords,stable,normalizeAccess,activeIds,untouchedTurnus,untouchedVisit,validInventoryCreate,validInventoryRequest}};
+root.Cloud={configured,start,canReloadForUpdate,write,decorate,memberForm,chatReady:()=>chatReady,chatBadge:()=>chatBadge,openChat,chatWatch,chatSend,chatSendMany,chatUnread,chatMarkThread,chatRead,chatReadState,chatReceipts,chatPending,workflowReady:()=>workflowReady,inventoryReady:()=>inventoryReady,plannerReady:()=>plannerReady,currentUid:()=>current?.uid||'',extraReady:()=>extraReady,workflowState:()=>workflowState,workflowData:()=>Array.from(workflowRows.values()).map(clone),objectCenterReady:()=>objectCenterReady,inventoryMove,objectTeam,workflowMembers,workflowSave,cancelPlanning,cancellationReady:()=>cancellationReady,canCancelPlanning,workflowPending:()=>workflowPending,logout,queueState,setOffline,retryQueue,discardQueue,discardQueueEntry,downloadQueueEntry,resumeSync:scheduleDrain,memberName:()=>access.name||email(current?.email),can,canAction,canNav,filterUI,allowed,canAdmin:()=>!configured||role==='admin',isPending:()=>pending,reportReady:()=>!configured||!!(connected&&current&&!pending&&!deferred&&!failure&&!queueHold&&!queue?.entries.length&&navigator.onLine!==false),hasLocalBackup:()=>!!localOriginal,exportLocal:()=>{if(localOriginal)saveRecovery(localOriginal)},hasRecords:()=>remote.size>0,lastEditor:(k,id)=>remote.get(k+'_'+id)?.updatedEmail||'',currentEmail:()=>current?.email||'',get role(){return role},_test:{flatten,changes,parseRecords,stable,normalizeAccess,activeIds,untouchedTurnus,untouchedVisit,patchPayload,validInventoryCreate,validInventoryRequest}};
 })(typeof window==='undefined'?globalThis:window);
